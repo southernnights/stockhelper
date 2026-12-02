@@ -127,13 +127,24 @@ async function loadRecs(t, priority = false) {
   scheduleRender();
 }
 
+// Täglich von der GitHub Action erzeugte Datei – macht die Bewertung sofort verfügbar
+async function loadSnapshot() {
+  try {
+    const r = await fetch("data/fundamentals.json", { cache: "no-cache" });
+    if (!r.ok) return;
+    const j = await r.json();
+    if (Date.now() - Date.parse(j.updated) > 5 * DAY) return; // zu alt
+    Object.assign(metrics, j.metrics || {});
+    Object.assign(recs, j.recs || {});
+    for (const [t, p] of Object.entries(j.profiles || {})) if (!profiles[t]) profiles[t] = p;
+    scheduleRender();
+  } catch (e) {}
+}
+
+// Fallback, falls die Datei fehlt: zuerst Kennzahlen (genügen für eine Bewertung), dann Analysten
 async function loadFundamentals() {
-  for (const s of STOCKS) {
-    const jobs = [];
-    if (!metrics[s.t]) jobs.push(loadMetric(s.t).catch(onApiError));
-    if (!(s.t in recs)) jobs.push(loadRecs(s.t).catch(onApiError));
-    await Promise.all(jobs);
-  }
+  await Promise.all(STOCKS.filter(s => !metrics[s.t]).map(s => loadMetric(s.t).catch(onApiError)));
+  await Promise.all(STOCKS.filter(s => !(s.t in recs)).map(s => loadRecs(s.t).catch(onApiError)));
 }
 
 async function loadFx() {
@@ -668,7 +679,7 @@ if (!FINNHUB_KEY) {
   showAlert('<strong>Kein Finnhub-Schlüssel eingetragen.</strong> Gratis registrieren auf <a href="https://finnhub.io/register" target="_blank" rel="noopener">finnhub.io</a> und den Schlüssel in <code>config.js</code> einfügen.');
 } else {
   loadFx();
-  loadQuotes().then(loadFundamentals);
+  loadSnapshot().then(() => { loadQuotes(); loadFundamentals(); });
   setInterval(() => { if (!document.hidden) loadQuotes(); }, (window.REFRESH_SECONDS || 120) * 1000);
 }
 
