@@ -1,398 +1,186 @@
 <!doctype html>
-<html lang="de-CH">
+<html lang="de-CH" data-theme="light">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Stockhelper</title>
 <meta name="description" content="Stockhelper – Aktien-Empfehlungen mit Live-Kursen von Arthur Schnellmann. Alle Angaben ohne Gewähr.">
-<style>
-  :root {
-    --bg: #f5f7fa; --card: #ffffff; --text: #1a2230; --muted: #5d6878;
-    --border: #dde3ea; --accent: #1f6feb; --accent-soft: #e7f0ff;
-    --green: #1a7f37; --red: #c62828; --orange: #b45309;
-    --warn-bg: #fff8e1; --warn-border: #f0c36d;
-  }
-  @media (prefers-color-scheme: dark) {
-    :root:not([data-theme="light"]) {
-      --bg: #0f141b; --card: #171e27; --text: #e6edf3; --muted: #95a1b0;
-      --border: #2a3441; --accent: #4c9aff; --accent-soft: #1b2a40;
-      --green: #4ac26b; --red: #ff6b6b; --orange: #f0a040;
-      --warn-bg: #2a2412; --warn-border: #6b5520;
-    }
-  }
-  * { box-sizing: border-box; }
-  body { margin: 0; font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
-         background: var(--bg); color: var(--text); line-height: 1.45; }
-  header { background: var(--card); border-bottom: 1px solid var(--border); position: sticky; top: 0; z-index: 5; }
-  .bar { max-width: 1200px; margin: 0 auto; padding: 12px 16px; display: flex; align-items: center; gap: 14px; flex-wrap: wrap; }
-  .logo { height: 48px; width: auto; max-width: 120px; object-fit: contain; }
-  .logo-fallback { height: 48px; width: 48px; display: none; }
-  .brand { display: flex; align-items: baseline; gap: 12px; flex-wrap: wrap; }
-  .brand h1 { margin: 0; font-size: 1.6rem; letter-spacing: -0.02em; }
-  .brand .sep { color: var(--muted); font-size: 1.3rem; }
-  .brand .by { color: var(--muted); font-size: 1rem; }
-  .status { margin-left: auto; font-size: .82rem; color: var(--muted); display: flex; align-items: center; gap: 6px; }
-  .dot { width: 9px; height: 9px; border-radius: 50%; background: var(--muted); }
-  .dot.open { background: var(--green); box-shadow: 0 0 0 3px color-mix(in srgb, var(--green) 25%, transparent); }
-  .dot.closed { background: var(--red); }
-  main { max-width: 1200px; margin: 0 auto; padding: 20px 16px 48px; }
-  .warn { background: var(--warn-bg); border: 1px solid var(--warn-border); border-radius: 10px;
-          padding: 12px 14px; font-size: .92rem; margin-bottom: 18px; }
-  .error { background: color-mix(in srgb, var(--red) 12%, var(--card)); border: 1px solid var(--red);
-           border-radius: 10px; padding: 12px 14px; font-size: .92rem; margin-bottom: 18px; display: none; }
-  .controls { display: flex; gap: 10px; flex-wrap: wrap; margin-bottom: 10px; }
-  .controls label { display: flex; flex-direction: column; font-size: .8rem; color: var(--muted); gap: 4px; flex: 1 1 200px; }
-  select, input { font: inherit; padding: 9px 10px; border-radius: 8px; border: 1px solid var(--border);
-                  background: var(--card); color: var(--text); }
-  .chips { display: flex; gap: 8px; flex-wrap: wrap; margin: 8px 0 18px; }
-  .chip { border: 1px solid var(--border); background: var(--card); color: var(--text); border-radius: 999px;
-          padding: 6px 12px; font: inherit; font-size: .88rem; cursor: pointer; }
-  .chip.active { background: var(--accent); border-color: var(--accent); color: #fff; }
-  .count { color: var(--muted); font-size: .88rem; margin-bottom: 12px; }
-  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(270px, 1fr)); gap: 14px; }
-  .card { background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 14px 16px;
-          display: flex; flex-direction: column; gap: 8px; }
-  .top { display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; }
-  .name { font-weight: 650; font-size: 1.05rem; }
-  .ticker { color: var(--muted); font-size: .82rem; }
-  .price { text-align: right; font-weight: 650; white-space: nowrap; }
-  .price small { display: block; color: var(--muted); font-weight: 400; font-size: .75rem; }
-  .chg { font-size: .85rem; font-weight: 600; }
-  .up { color: var(--green); } .down { color: var(--red); }
-  .stats { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; font-size: .85rem; }
-  .stats div span { display: block; color: var(--muted); font-size: .74rem; }
-  .desc { font-size: .88rem; color: var(--muted); margin: 0; }
-  .tags { display: flex; gap: 6px; flex-wrap: wrap; }
-  .tag { font-size: .72rem; padding: 2px 8px; border-radius: 999px; background: var(--accent-soft); color: var(--accent); }
-  .tag.hr { background: color-mix(in srgb, var(--red) 15%, transparent); color: var(--red); }
-  .tag.upc { background: color-mix(in srgb, var(--green) 15%, transparent); color: var(--green); }
-  .risk-1, .risk-2 { color: var(--green); } .risk-3 { color: var(--orange); } .risk-4, .risk-5 { color: var(--red); }
-  .loading { color: var(--muted); font-weight: 400; }
-  footer { max-width: 1200px; margin: 0 auto; padding: 0 16px 32px; color: var(--muted); font-size: .8rem; }
-  footer a { color: inherit; }
-  @media (max-width: 520px) { .brand h1 { font-size: 1.3rem; } .logo { height: 40px; } .status { margin-left: 0; width: 100%; } }
-</style>
+<script>
+  // Theme vor dem ersten Zeichnen setzen (Standard: hell)
+  try { const t = localStorage.getItem("sh_theme"); if (t === "dark" || t === "light") document.documentElement.dataset.theme = t; } catch (e) {}
+</script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap">
+<link rel="stylesheet" href="style.css">
 </head>
 <body>
-<header>
-  <div class="bar">
-    <img class="logo" src="logo.png" alt="Schulhaus Weidli Logo"
+
+<header class="site-header">
+  <div class="wrap">
+    <img class="logo" src="logo.png" alt="Schulhaus Weidli"
          onerror="this.style.display='none';document.getElementById('logoFallback').style.display='block'">
-    <svg id="logoFallback" class="logo-fallback" viewBox="0 0 48 48" aria-label="Logo-Platzhalter">
-      <path d="M6 22 24 8l18 14v20H6z" fill="none" stroke="currentColor" stroke-width="3" stroke-linejoin="round"/>
-      <rect x="19" y="28" width="10" height="14" fill="currentColor"/>
+    <svg id="logoFallback" class="logo-fallback" viewBox="0 0 36 36" aria-hidden="true">
+      <path d="M4 16 18 5l14 11v15H4z" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linejoin="round"/>
+      <rect x="14" y="21" width="8" height="10" fill="currentColor"/>
     </svg>
     <div class="brand">
-      <h1>Stockhelper</h1>
-      <span class="sep">–</span>
-      <span class="by">Von Arthur Schnellmann</span>
+      <h1 class="brand-name">Stockhelper</h1>
+      <span class="brand-tail"><span class="brand-sep">–</span><span class="brand-by">Von Arthur Schnellmann</span></span>
     </div>
-    <div class="status"><span class="dot" id="dot"></span><span id="statusText">Verbinde …</span></div>
+    <div class="header-right">
+      <div class="clock" id="clock"></div>
+      <button class="icon-btn" id="themeBtn" title="Hell / Dunkel umschalten" aria-label="Hell / Dunkel umschalten">
+        <svg class="theme-dark-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg>
+        <svg class="theme-light-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>
+      </button>
+    </div>
   </div>
 </header>
 
-<main>
-  <div class="warn">
-    <strong>Alle Angaben ohne Gewähr.</strong> Diese Seite ist ein Schul-/Hobbyprojekt und keine Anlageberatung.
-    Die Kurse kommen live von NASDAQ, NYSE und OTC (über Finnhub) und werden automatisch aktualisiert.
-    Die Einteilung in Kategorien und das Risiko sind eine persönliche Meinung. Aktien können an Wert verlieren.
-  </div>
-  <div class="error" id="error"></div>
+<section class="markets" aria-label="Börsenstatus">
+  <div class="wrap" id="markets"></div>
+</section>
 
-  <div class="controls">
-    <label>Sortieren nach
+<main class="wrap">
+  <p class="disclaimer">
+    <strong>Alle Angaben ohne Gewähr.</strong> Schulprojekt, keine Anlageberatung. Kurse live über Finnhub,
+    Kategorien, Risiko und Bewertung sind eine eigene Einschätzung. Aktien können an Wert verlieren.
+  </p>
+  <div class="alert" id="alert"></div>
+
+  <div class="toolbar">
+    <label class="field">
+      <span>Sortierung</span>
       <select id="sort">
-        <option value="upcoming">Up and Coming</option>
-        <option value="highrisk">High Risk High Reward</option>
-        <option value="gainers">Tagesgewinner</option>
-        <option value="losers">Tagesverlierer</option>
-        <option value="safe">Sicher &amp; solide (niedrigstes Risiko)</option>
-        <option value="az">A – Z</option>
-        <option value="za">Z – A</option>
-        <option value="divHigh">Höchste Dividende</option>
-        <option value="divLow">Niedrigste Dividende</option>
-        <option value="priceHigh">Höchster Preis</option>
-        <option value="priceLow">Niedrigster Preis</option>
-        <option value="capHigh">Grösste Firmen (Börsenwert)</option>
-        <option value="riskHigh">Höchstes Risiko</option>
+        <optgroup label="Kategorien">
+          <option value="upcoming">Up and Coming</option>
+          <option value="highrisk">High Risk High Reward</option>
+          <option value="safe">Sicher &amp; solide</option>
+        </optgroup>
+        <optgroup label="Bewertung">
+          <option value="scoreHigh">Beste Bewertung</option>
+          <option value="scoreLow">Schlechteste Bewertung</option>
+        </optgroup>
+        <optgroup label="Heute">
+          <option value="gainers">Tagesgewinner</option>
+          <option value="losers">Tagesverlierer</option>
+        </optgroup>
+        <optgroup label="Name">
+          <option value="az">A – Z</option>
+          <option value="za">Z – A</option>
+        </optgroup>
+        <optgroup label="Dividende">
+          <option value="divHigh">Höchste Dividende</option>
+          <option value="divLow">Niedrigste Dividende</option>
+        </optgroup>
+        <optgroup label="Preis">
+          <option value="priceHigh">Höchster Preis</option>
+          <option value="priceLow">Niedrigster Preis</option>
+        </optgroup>
+        <optgroup label="Weitere">
+          <option value="capHigh">Grösste Unternehmen</option>
+          <option value="riskHigh">Höchstes Risiko</option>
+        </optgroup>
       </select>
     </label>
-    <label>Suchen
-      <input id="search" type="search" placeholder="Name oder Kürzel, z. B. Nestlé oder AAPL">
+    <label class="field grow">
+      <span>Suche</span>
+      <input id="search" type="search" placeholder="Name oder Kürzel, z. B. Nestlé oder AAPL" autocomplete="off">
     </label>
+    <div class="field">
+      <span>Börse</span>
+      <div class="seg" id="exchanges"></div>
+    </div>
   </div>
 
-  <div class="chips" id="exchanges"></div>
-  <div class="count" id="count"></div>
+  <div class="meta-line"><span id="count"></span><span id="updated"></span></div>
   <div class="grid" id="grid"></div>
 </main>
 
 <footer>
-  Kursdaten: <a href="https://finnhub.io" target="_blank" rel="noopener">Finnhub</a> ·
-  Wechselkurs USD/CHF: <a href="https://frankfurter.dev" target="_blank" rel="noopener">Frankfurter (EZB)</a>.
-  Ausländische Firmen werden über ihre US-Notierung (ADR/OTC) angezeigt, alle Kurse in USD.
-  © Arthur Schnellmann – Stockhelper.
+  <div class="wrap">
+    Kurse, Kennzahlen, Analysten und News: <a href="https://finnhub.io" target="_blank" rel="noopener">Finnhub</a> ·
+    Historische Kurse: <a href="https://twelvedata.com" target="_blank" rel="noopener">Twelve Data</a> ·
+    Wechselkurs: <a href="https://frankfurter.dev" target="_blank" rel="noopener">Frankfurter (EZB)</a> ·
+    Charts: <a href="https://www.tradingview.com/lightweight-charts/" target="_blank" rel="noopener">TradingView Lightweight Charts</a>.<br>
+    Ausländische Unternehmen werden über ihre US-Notierung (ADR/OTC) angezeigt, alle Kurse in USD.
+    Handelszeiten ohne Gewähr, ohne Gewähr auf Sonderhandelstage. © Arthur Schnellmann – Stockhelper.
+  </div>
 </footer>
 
-<script>
-/* ===================== EINSTELLUNGEN ===================== */
-// Gratis-Schlüssel holen auf https://finnhub.io/register und hier einfügen:
-const FINNHUB_KEY = "dc7vv0hr01qvu6b9mimgdc7vv0hr01qvu6b9min0";
-const REFRESH_SECONDS = 120;   // wie oft die Kurse neu geladen werden
-/* ========================================================= */
-
-// risk: 1 = sehr tief … 5 = sehr hoch; tags: up = Up and Coming, hr = High Risk High Reward
-const STOCKS = [
-  // USA – NASDAQ
-  { n:"Apple", t:"AAPL", ex:"NASDAQ", from:"USA", risk:2, s:"Technologie", tags:[], txt:"iPhone, Mac und Services – riesige Kundenbasis." },
-  { n:"Microsoft", t:"MSFT", ex:"NASDAQ", from:"USA", risk:1, s:"Technologie", tags:[], txt:"Cloud (Azure), Office und KI – sehr breit aufgestellt." },
-  { n:"NVIDIA", t:"NVDA", ex:"NASDAQ", from:"USA", risk:3, s:"Halbleiter", tags:["up"], txt:"Marktführer bei KI-Chips, stark gewachsen." },
-  { n:"Alphabet (Google)", t:"GOOGL", ex:"NASDAQ", from:"USA", risk:2, s:"Technologie", tags:[], txt:"Google-Suche, YouTube und Cloud." },
-  { n:"Amazon", t:"AMZN", ex:"NASDAQ", from:"USA", risk:2, s:"Handel / Cloud", tags:[], txt:"Online-Handel und AWS-Cloud." },
-  { n:"Meta Platforms", t:"META", ex:"NASDAQ", from:"USA", risk:3, s:"Social Media", tags:[], txt:"Facebook, Instagram und WhatsApp." },
-  { n:"AMD", t:"AMD", ex:"NASDAQ", from:"USA", risk:3, s:"Halbleiter", tags:["up"], txt:"Prozessoren und KI-Chips, Konkurrent von NVIDIA." },
-  { n:"Netflix", t:"NFLX", ex:"NASDAQ", from:"USA", risk:3, s:"Medien", tags:[], txt:"Grösster Streaming-Dienst der Welt." },
-  { n:"PepsiCo", t:"PEP", ex:"NASDAQ", from:"USA", risk:1, s:"Getränke / Snacks", tags:[], txt:"Pepsi, Lay's, Gatorade – solide Dividende." },
-  { n:"Tesla", t:"TSLA", ex:"NASDAQ", from:"USA", risk:5, s:"Auto / Energie", tags:["hr"], txt:"Elektroautos, Robotaxis, Energie – sehr schwankungsanfällig." },
-  { n:"Palantir", t:"PLTR", ex:"NASDAQ", from:"USA", risk:5, s:"Software / KI", tags:["up","hr"], txt:"Datenanalyse und KI für Firmen und Staaten, hoch bewertet." },
-  { n:"CrowdStrike", t:"CRWD", ex:"NASDAQ", from:"USA", risk:3, s:"Cybersecurity", tags:["up"], txt:"Schnell wachsende Cybersecurity-Firma." },
-  { n:"Rocket Lab", t:"RKLB", ex:"NASDAQ", from:"USA", risk:5, s:"Raumfahrt", tags:["up","hr"], txt:"Kleine Raketen und Satelliten – grosses Potenzial, grosses Risiko." },
-  { n:"SoFi Technologies", t:"SOFI", ex:"NASDAQ", from:"USA", risk:4, s:"Fintech", tags:["up","hr"], txt:"Digitale Bank, wächst schnell bei jungen Kunden." },
-  { n:"Coinbase", t:"COIN", ex:"NASDAQ", from:"USA", risk:5, s:"Krypto", tags:["hr"], txt:"Krypto-Börse – hängt stark am Bitcoin-Kurs." },
-  { n:"Plug Power", t:"PLUG", ex:"NASDAQ", from:"USA", risk:5, s:"Wasserstoff", tags:["hr"], txt:"Wasserstoff-Technik, bisher grosse Verluste." },
-  { n:"Logitech", t:"LOGI", ex:"NASDAQ", from:"Schweiz", risk:2, s:"Technologie", tags:[], txt:"Mäuse, Tastaturen und Gaming-Zubehör aus Lausanne." },
-  { n:"ASML", t:"ASML", ex:"NASDAQ", from:"Niederlande", risk:2, s:"Halbleiter", tags:["up"], txt:"Einziger Hersteller der modernsten Chip-Belichtungsmaschinen." },
-  // USA – NYSE
-  { n:"Berkshire Hathaway (A)", t:"BRK.A", ex:"NYSE", from:"USA", risk:1, s:"Holding", tags:[], txt:"Holding von Warren Buffett – teuerste Aktie der Welt." },
-  { n:"JPMorgan Chase", t:"JPM", ex:"NYSE", from:"USA", risk:2, s:"Bank", tags:[], txt:"Grösste Bank der USA." },
-  { n:"Visa", t:"V", ex:"NYSE", from:"USA", risk:1, s:"Zahlungen", tags:[], txt:"Kreditkarten-Netzwerk, verdient an jeder Zahlung." },
-  { n:"Coca-Cola", t:"KO", ex:"NYSE", from:"USA", risk:1, s:"Getränke", tags:[], txt:"Erhöht die Dividende seit über 60 Jahren." },
-  { n:"Procter & Gamble", t:"PG", ex:"NYSE", from:"USA", risk:1, s:"Konsumgüter", tags:[], txt:"Pampers, Gillette, Ariel – sehr defensiv." },
-  { n:"Johnson & Johnson", t:"JNJ", ex:"NYSE", from:"USA", risk:1, s:"Gesundheit", tags:[], txt:"Gesundheitskonzern, klassischer Dividendenwert." },
-  { n:"Realty Income", t:"O", ex:"NYSE", from:"USA", risk:2, s:"Immobilien", tags:[], txt:"Immobilien-Firma, zahlt jeden Monat Dividende." },
-  { n:"Altria", t:"MO", ex:"NYSE", from:"USA", risk:3, s:"Tabak", tags:[], txt:"Sehr hohe Dividende, aber schrumpfender Tabakmarkt." },
-  { n:"Verizon", t:"VZ", ex:"NYSE", from:"USA", risk:2, s:"Telekom", tags:[], txt:"Grosser US-Mobilfunker mit hoher Dividende." },
-  { n:"Pfizer", t:"PFE", ex:"NYSE", from:"USA", risk:3, s:"Pharma", tags:[], txt:"Pharmariese, Kurs stark gefallen, hohe Dividende." },
-  { n:"Ford", t:"F", ex:"NYSE", from:"USA", risk:3, s:"Auto", tags:[], txt:"Günstige Aktie mit hoher Dividende." },
-  { n:"IonQ", t:"IONQ", ex:"NYSE", from:"USA", risk:5, s:"Quantencomputer", tags:["hr"], txt:"Quantencomputer – noch kaum Umsatz, reine Zukunftswette." },
-  { n:"Hims & Hers", t:"HIMS", ex:"NYSE", from:"USA", risk:5, s:"Telemedizin", tags:["up","hr"], txt:"Online-Gesundheitsplattform, stark schwankend." },
-  { n:"Spotify", t:"SPOT", ex:"NYSE", from:"Schweden", risk:3, s:"Medien", tags:["up"], txt:"Musik-Streaming, inzwischen profitabel." },
-  { n:"Novartis", t:"NVS", ex:"NYSE", from:"Schweiz", risk:1, s:"Pharma", tags:[], txt:"Basler Pharmariese mit starker Medikamenten-Pipeline." },
-  { n:"UBS", t:"UBS", ex:"NYSE", from:"Schweiz", risk:2, s:"Bank", tags:[], txt:"Grösste Schweizer Bank nach Übernahme der Credit Suisse." },
-  { n:"On Holding", t:"ONON", ex:"NYSE", from:"Schweiz", risk:3, s:"Sportartikel", tags:["up"], txt:"Zürcher Laufschuh-Marke mit schnellem Wachstum." },
-  { n:"SAP", t:"SAP", ex:"NYSE", from:"Deutschland", risk:2, s:"Software", tags:[], txt:"Grösster Softwarekonzern Europas." },
-  { n:"Novo Nordisk", t:"NVO", ex:"NYSE", from:"Dänemark", risk:3, s:"Pharma", tags:[], txt:"Abnehm- und Diabetesmedikamente, zuletzt stark gefallen." },
-  // OTC (US-Handel ausländischer Aktien)
-  { n:"Nestlé", t:"NSRGY", ex:"OTC", from:"Schweiz", risk:1, s:"Lebensmittel", tags:[], txt:"Grösster Lebensmittelkonzern der Welt, sehr stabile Dividende." },
-  { n:"Roche", t:"RHHBY", ex:"OTC", from:"Schweiz", risk:1, s:"Pharma", tags:[], txt:"Pharma und Diagnostik, erhöht die Dividende seit Jahrzehnten." },
-  { n:"ABB", t:"ABBNY", ex:"OTC", from:"Schweiz", risk:2, s:"Industrie", tags:[], txt:"Elektrotechnik und Automation, profitiert von Elektrifizierung." },
-  { n:"Zurich Insurance", t:"ZURVY", ex:"OTC", from:"Schweiz", risk:1, s:"Versicherung", tags:[], txt:"Grosse Versicherung mit hoher Dividende." },
-  { n:"Swisscom", t:"SCMWY", ex:"OTC", from:"Schweiz", risk:1, s:"Telekom", tags:[], txt:"Telekom-Marktführer der Schweiz, sehr defensiv." },
-  { n:"Allianz", t:"ALIZY", ex:"OTC", from:"Deutschland", risk:1, s:"Versicherung", tags:[], txt:"Grösste Versicherung Europas, hohe Dividende." },
-  { n:"Siemens", t:"SIEGY", ex:"OTC", from:"Deutschland", risk:2, s:"Industrie", tags:[], txt:"Industrie, Automatisierung und Digitalisierung." },
-  { n:"BASF", t:"BASFY", ex:"OTC", from:"Deutschland", risk:3, s:"Chemie", tags:[], txt:"Chemiekonzern mit hoher, aber schwankender Dividende." },
-];
-
-/* ---------- Zustand ---------- */
-const quotes = {};   // t -> { c, d, dp }
-const metrics = {};  // t -> { div, cap }
-let usdChf = 0.80;
-let exchange = "Alle";
-const $ = id => document.getElementById(id);
-
-/* ---------- API mit Limit (Gratis-Plan: 60 Anfragen/Minute) ---------- */
-const MAX_PER_MIN = 55;
-let callTimes = [];
-const queue = [];
-let pumping = false;
-function api(path) {
-  return new Promise((resolve, reject) => { queue.push({ path, resolve, reject }); pump(); });
-}
-async function pump() {
-  if (pumping) return; pumping = true;
-  while (queue.length) {
-    const now = Date.now();
-    callTimes = callTimes.filter(t => now - t < 60000);
-    if (callTimes.length >= MAX_PER_MIN) { await sleep(60000 - (now - callTimes[0]) + 50); continue; }
-    const job = queue.shift();
-    callTimes.push(Date.now());
-    fetch(`https://finnhub.io/api/v1${withToken(job.path)}`)
-      .then(r => {
-        if (r.status === 401 || r.status === 403) throw new Error("auth");
-        if (r.status === 429) { setTimeout(() => { queue.unshift(job); pump(); }, 5000); throw new Error("limit"); }
-        return r.json();
-      })
-      .then(job.resolve, e => { if (e.message !== "limit") job.reject(e); });
-    await sleep(40);
-  }
-  pumping = false;
-}
-const withToken = p => p + (p.includes("?") ? "&" : "?") + "token=" + encodeURIComponent(FINNHUB_KEY);
-const sleep = ms => new Promise(r => setTimeout(r, ms));
-
-/* ---------- Speicher (Kennzahlen 1 Tag merken) ---------- */
-function loadCache() {
-  try {
-    const c = JSON.parse(localStorage.getItem("sh_metrics") || "{}");
-    if (Date.now() - (c.time || 0) < 24 * 3600 * 1000) Object.assign(metrics, c.data);
-  } catch (e) {}
-}
-function saveCache() {
-  try { localStorage.setItem("sh_metrics", JSON.stringify({ time: Date.now(), data: metrics })); } catch (e) {}
-}
-
-/* ---------- Daten laden ---------- */
-let authFailed = false;
-function showError(msg) { $("error").innerHTML = msg; $("error").style.display = "block"; }
-
-async function loadQuotes() {
-  await Promise.all(STOCKS.map(s => api(`/quote?symbol=${encodeURIComponent(s.t)}`)
-    .then(q => { if (q && q.c) quotes[s.t] = q; scheduleRender(); })
-    .catch(e => { if (e.message === "auth" && !authFailed) { authFailed = true; showError("<strong>API-Schlüssel ungültig.</strong> Bitte in der Datei <code>index.html</code> einen gültigen Finnhub-Schlüssel eintragen."); } })));
-  $("statusText").dataset.updated = new Date().toLocaleTimeString("de-CH", { hour: "2-digit", minute: "2-digit" });
-  updateStatusText();
-}
-
-async function loadMetrics() {
-  for (const s of STOCKS) {
-    if (metrics[s.t]) continue;
-    try {
-      const m = (await api(`/stock/metric?symbol=${encodeURIComponent(s.t)}&metric=all`)).metric || {};
-      metrics[s.t] = {
-        div: m.currentDividendYieldTTM ?? m.dividendYieldIndicatedAnnual ?? 0,
-        cap: m.marketCapitalization ?? null,   // in Mio. USD
-      };
-      saveCache(); scheduleRender();
-    } catch (e) {}
-  }
-}
-
-let marketOpen = null;
-async function loadMarketStatus() {
-  try { marketOpen = (await api("/stock/market-status?exchange=US")).isOpen; } catch (e) {}
-  updateStatusText();
-}
-function updateStatusText() {
-  const dot = $("dot"), up = $("statusText").dataset.updated;
-  dot.className = "dot" + (marketOpen === true ? " open" : marketOpen === false ? " closed" : "");
-  $("statusText").textContent =
-    (marketOpen === true ? "US-Börse offen" : marketOpen === false ? "US-Börse geschlossen" : "Live-Kurse") +
-    (up ? ` · aktualisiert ${up}` : " · lädt …");
-}
-
-async function loadFx() {
-  try {
-    const r = await fetch("https://api.frankfurter.app/latest?from=USD&to=CHF");
-    usdChf = (await r.json()).rates.CHF || usdChf; scheduleRender();
-  } catch (e) {}
-}
-
-/* ---------- Sortieren ---------- */
-const price = s => quotes[s.t]?.c ?? null;
-const chg = s => quotes[s.t]?.dp ?? null;
-const div = s => metrics[s.t]?.div ?? null;
-const cap = s => metrics[s.t]?.cap ?? null;
-const byName = (a, b) => a.n.localeCompare(b.n, "de");
-// Fehlende Werte immer ans Ende
-const num = (f, dir) => (a, b) => {
-  const x = f(a), y = f(b);
-  if (x == null && y == null) return byName(a, b);
-  if (x == null) return 1; if (y == null) return -1;
-  return dir * (x - y) || byName(a, b);
-};
-
-const SORTS = {
-  upcoming:  { filter: s => s.tags.includes("up"), cmp: num(chg, -1) },
-  highrisk:  { filter: s => s.tags.includes("hr") || s.risk >= 5, cmp: num(chg, -1) },
-  gainers:   { cmp: num(chg, -1) },
-  losers:    { cmp: num(chg, 1) },
-  safe:      { cmp: (a, b) => a.risk - b.risk || num(div, -1)(a, b) },
-  az:        { cmp: byName },
-  za:        { cmp: (a, b) => byName(b, a) },
-  divHigh:   { cmp: num(div, -1) },
-  divLow:    { cmp: num(div, 1) },
-  priceHigh: { cmp: num(price, -1) },
-  priceLow:  { cmp: num(price, 1) },
-  capHigh:   { cmp: num(cap, -1) },
-  riskHigh:  { cmp: (a, b) => b.risk - a.risk || byName(a, b) },
-};
-
-/* ---------- Anzeige ---------- */
-const riskText = ["", "sehr tief", "tief", "mittel", "hoch", "sehr hoch"];
-const money = (v, c) => new Intl.NumberFormat("de-CH", { style: "currency", currency: c, maximumFractionDigits: v >= 1000 ? 0 : 2 }).format(v);
-const pct = v => (v > 0 ? "+" : "") + v.toLocaleString("de-CH", { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + " %";
-function capText(m) {
-  if (m == null) return "–";
-  return m >= 1e6 ? (m / 1e6).toLocaleString("de-CH", { maximumFractionDigits: 2 }) + " Bio. $"
-       : (m / 1e3).toLocaleString("de-CH", { maximumFractionDigits: 1 }) + " Mrd. $";
-}
-
-const exchanges = ["Alle", "NASDAQ", "NYSE", "OTC"];
-function renderChips() {
-  $("exchanges").innerHTML = exchanges.map(e =>
-    `<button class="chip ${e === exchange ? "active" : ""}" data-e="${e}">${e === "OTC" ? "OTC (Ausland)" : e}</button>`).join("");
-  $("exchanges").querySelectorAll(".chip").forEach(b => b.onclick = () => { exchange = b.dataset.e; renderChips(); render(); });
-}
-
-let renderQueued = false;
-function scheduleRender() {
-  if (renderQueued) return; renderQueued = true;
-  requestAnimationFrame(() => { renderQueued = false; render(); });
-}
-
-function render() {
-  const mode = SORTS[$("sort").value];
-  const q = $("search").value.trim().toLowerCase();
-  const list = STOCKS
-    .filter(s => exchange === "Alle" || s.ex === exchange)
-    .filter(s => !mode.filter || mode.filter(s))
-    .filter(s => !q || s.n.toLowerCase().includes(q) || s.t.toLowerCase().includes(q))
-    .sort(mode.cmp);
-
-  $("count").textContent = `${list.length} Aktie${list.length === 1 ? "" : "n"}`;
-  $("grid").innerHTML = list.length ? list.map(s => {
-    const p = price(s), c = chg(s), d = div(s);
-    const priceHtml = p == null
-      ? `<span class="loading">${FINNHUB_KEY ? "lädt …" : "kein Kurs"}</span>`
-      : `${money(p, "USD")}<small>≈ ${money(p * usdChf, "CHF")}</small>`;
-    return `
-    <article class="card">
-      <div class="top">
-        <div><div class="name">${s.n}</div><div class="ticker">${s.t} · ${s.ex} · ${s.from}</div></div>
-        <div class="price">${priceHtml}</div>
+<!-- Detailansicht -->
+<div class="overlay" id="overlay" role="dialog" aria-modal="true" aria-labelledby="dName">
+  <div class="panel">
+    <div class="panel-head">
+      <div class="ph-title">
+        <img class="ph-logo" id="dLogo" alt="">
+        <div>
+          <h2 class="ph-name" id="dName"></h2>
+          <div class="ph-sub" id="dSub"></div>
+        </div>
       </div>
-      <div class="stats">
-        <div><span>Heute</span>${c == null ? "–" : `<b class="chg ${c >= 0 ? "up" : "down"}">${pct(c)}</b>`}</div>
-        <div><span>Dividendenrendite</span>${d == null ? "–" : d > 0 ? d.toLocaleString("de-CH", { maximumFractionDigits: 2 }) + " %" : "keine"}</div>
-        <div><span>Risiko</span><b class="risk-${s.risk}">${s.risk}/5 · ${riskText[s.risk]}</b></div>
-        <div><span>Börsenwert</span>${capText(cap(s))}</div>
+      <div class="ph-right">
+        <div class="ph-price"><div class="v" id="dPrice"></div><div id="dChg"></div></div>
+        <button class="icon-btn" id="dClose" aria-label="Schliessen" title="Schliessen (Esc)">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"/></svg>
+        </button>
       </div>
-      <p class="desc">${s.s} – ${s.txt}</p>
-      <div class="tags">
-        ${s.tags.includes("up") ? '<span class="tag upc">Up and Coming</span>' : ""}
-        ${s.tags.includes("hr") ? '<span class="tag hr">High Risk High Reward</span>' : ""}
-        ${d != null && d >= 4 ? '<span class="tag">Hohe Dividende</span>' : ""}
+    </div>
+    <div class="panel-body">
+      <section>
+        <div class="chart-tools">
+          <div class="group">
+            <div class="seg" id="ranges"></div>
+          </div>
+          <div class="group">
+            <div class="seg" id="ctypes"></div>
+            <label class="check"><input type="checkbox" id="volToggle" checked> Volumen</label>
+            <label class="check"><input type="checkbox" id="smaToggle"> Ø 20</label>
+          </div>
+        </div>
+        <div class="chart" id="chart"><div class="chart-msg" id="chartMsg"></div></div>
+        <div class="chart-note" id="chartNote"></div>
+      </section>
+
+      <div class="cols">
+        <section>
+          <h3 class="section-title">Stockhelper-Bewertung</h3>
+          <div id="dScore"></div>
+          <div class="breakdown" id="dBreakdown" style="margin-top:12px"></div>
+          <p class="bd-note">Die Bewertung wird automatisch aus Analystenmeinungen, Kursentwicklung (52 Wochen),
+            Bewertung (KGV) und dem Risiko berechnet. Sie ist keine Anlageempfehlung.</p>
+        </section>
+        <section>
+          <h3 class="section-title">Kennzahlen</h3>
+          <dl class="facts" id="dFacts"></dl>
+        </section>
       </div>
-    </article>`;
-  }).join("") : `<p>Keine Aktien gefunden.</p>`;
-}
 
-/* ---------- Start ---------- */
-$("sort").onchange = render;
-$("search").oninput = render;
-renderChips();
-loadCache();
-render();
+      <div class="cols">
+        <section>
+          <h3 class="section-title">Analysten</h3>
+          <div id="dRecs"></div>
+        </section>
+        <section>
+          <h3 class="section-title">Unternehmen</h3>
+          <p class="about" id="dAbout"></p>
+          <dl class="facts" id="dProfile" style="margin-top:10px"></dl>
+        </section>
+      </div>
 
-if (!FINNHUB_KEY) {
-  showError("<strong>Noch kein API-Schlüssel eingetragen.</strong> Gratis registrieren auf <a href=\"https://finnhub.io/register\" target=\"_blank\" rel=\"noopener\">finnhub.io</a> und den Schlüssel oben in <code>index.html</code> bei <code>FINNHUB_KEY</code> einfügen.");
-  $("statusText").textContent = "Keine Live-Kurse";
-} else {
-  loadFx();
-  loadMarketStatus();
-  loadQuotes().then(loadMetrics);
-  setInterval(() => { if (!document.hidden) { loadQuotes(); loadMarketStatus(); } }, REFRESH_SECONDS * 1000);
-}
-</script>
+      <section>
+        <h3 class="section-title">Aktuelle Nachrichten</h3>
+        <ul class="news" id="dNews"></ul>
+      </section>
+    </div>
+  </div>
+</div>
+
+<script src="https://unpkg.com/lightweight-charts@4.2.3/dist/lightweight-charts.standalone.production.js"></script>
+<script src="config.js"></script>
+<script src="data.js"></script>
+<script src="market.js"></script>
+<script src="app.js"></script>
 </body>
 </html>
