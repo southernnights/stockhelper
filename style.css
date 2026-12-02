@@ -55,8 +55,12 @@ a { color: var(--accent); }
 /* ---------- Header ---------- */
 .site-header { background: var(--surface); border-bottom: 1px solid var(--border); }
 .site-header .wrap { display: flex; align-items: center; gap: 14px; min-height: 64px; }
-.logo { height: 40px; width: auto; max-width: 110px; object-fit: contain; }
-.logo-fallback { display: none; width: 36px; height: 36px; color: var(--accent); }
+.logo-link { display: flex; align-items: center; flex: none; }
+.logo { height: 40px; width: auto; display: block; }
+.logo-on-dark, .logo-mark { display: none; }
+:root[data-theme="dark"] .logo-on-light { display: none; }
+:root[data-theme="dark"] .logo-on-dark { display: block; }
+.head-divider { width: 1px; height: 30px; background: var(--border-strong); flex: none; }
 .brand { display: flex; align-items: baseline; gap: 4px 10px; flex-wrap: wrap; }
 .brand-tail { display: inline-flex; gap: 10px; align-items: baseline; white-space: nowrap; }
 .brand-name { font-size: 20px; font-weight: 700; letter-spacing: -.01em; margin: 0; }
@@ -219,7 +223,8 @@ footer a { color: inherit; }
   .ph-price .v { font-size: 20px; }
   .chart { height: 300px; }
   .bd-row { grid-template-columns: 150px 1fr 32px; }
-  .logo { height: 34px; }
+  .logo-full, :root[data-theme="dark"] .logo-on-dark { display: none; }
+  .logo-mark { display: block; height: 34px; }
   .site-header .wrap { gap: 10px; }
 }
 @media (max-width: 420px) {
