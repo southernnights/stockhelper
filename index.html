@@ -48,6 +48,7 @@
     Kategorien, Risiko und Bewertung sind eine eigene Einschätzung. Aktien können an Wert verlieren.
   </p>
   <div class="alert" id="alert"></div>
+  <section class="today" id="today" hidden aria-live="polite"></section>
 
   <div class="toolbar">
     <label class="field">
@@ -128,6 +129,7 @@
       </div>
     </div>
     <div class="panel-body">
+      <div class="why-box" id="dWhy" hidden></div>
       <section>
         <div class="chart-tools">
           <div class="group">
@@ -141,6 +143,8 @@
         </div>
         <div class="chart" id="chart"><div class="chart-msg" id="chartMsg"></div></div>
         <div class="chart-note" id="chartNote"></div>
+        <div class="outliers" id="dOutliers" hidden></div>
+        <div class="why-box" id="dOutlierWhy" hidden></div>
       </section>
 
       <div class="cols">

@@ -99,6 +99,7 @@ async function loadQuotes() {
       .then(q => { if (q && q.c) { quotes[s.t] = q; scheduleRender(); } })
       .catch(onApiError)));
   lastUpdate = new Date();
+  updateTodayOutliers();
   updateMeta();
   if (current) fillHeader(current);
 }
@@ -227,6 +228,137 @@ function scoreHtml(n) {
 /* =========================================================
    Sortierung & Liste
    ========================================================= */
+/* =========================================================
+   Ausreisser – aussergewöhnliche Kursbewegungen und ihr Grund
+   ========================================================= */
+// Ab dieser Tagesveränderung (in %) gilt eine Bewegung als aussergewöhnlich – abhängig vom Risiko
+const OUTLIER_PCT = [0, 3, 4, 5, 6, 8];
+const isOutlier = s => { const c = quotes[s.t]?.dp; return c != null && Math.abs(c) >= OUTLIER_PCT[s.risk]; };
+const etDate = ms => Market.nyParts(ms).date;
+const shiftDate = (d, n) => { const x = new Date(d + "T12:00:00Z"); x.setUTCDate(x.getUTCDate() + n); return x.toISOString().slice(0, 10); };
+const fmtDate = d => new Date(d + "T12:00:00Z").toLocaleDateString("de-CH", { day: "2-digit", month: "2-digit", year: "numeric" });
+
+// Gründe, an Stichworten in (englischen) Schlagzeilen erkannt
+const REASONS = [
+  ["Quartalszahlen / Prognose", /\b(earnings|results|quarter(ly)?|q[1-4]|revenue|sales|eps|profit|guidance|outlook|forecast)\b/],
+  ["Analysten stufen hoch", /\b(upgrades?|upgraded|raises? (its )?(price )?target|outperform|overweight)\b/],
+  ["Analysten stufen ab", /\b(downgrades?|downgraded|(cuts?|lowers?) (its )?(price )?target|underperform|underweight)\b/],
+  ["Zulassung / Studie", /\b(fda|approv\w*|clinical|trial|study)\b/],
+  ["Übernahme / Deal", /\b(acquir\w*|acquisition|merger|takeover|buyout|bid for)\b/],
+  ["Klage / Ermittlung", /\b(lawsuit|sued|probe|investigation|antitrust|fined?|settlement|recall)\b/],
+  ["Auftrag / Partnerschaft", /\b(contract|partnership|partners with|order|agreement|collaborat\w*)\b/],
+  ["Management-Wechsel", /\b(ceo|cfo|resign\w*|steps? down|appoint\w*|succession)\b/],
+  ["Kapitalmassnahme", /\b(offering|dilution|share sale|stock split|buyback|repurchase|dividend)\b/],
+  ["Marktumfeld / Konjunktur", /\b(fed|interest rates?|inflation|tariffs?|jobs report|recession|sell-?off|broader market)\b/],
+];
+const MOVE_UP = /\b(soar\w*|surg\w*|jump\w*|rall\w*|climb\w*|spik\w*|skyrocket\w*|gain\w*|ris(e|es|ing)|higher|pops?)\b/;
+const MOVE_DOWN = /\b(plung\w*|tumbl\w*|sink\w*|sank|slump\w*|drop\w*|fall\w*|fell|slid\w*|plummet\w*|crash\w*|lower|declin\w*)\b/;
+
+const newsCache = {};
+function getNews(t, from, to, priority = false) {
+  const key = `${t}|${from}|${to}`;
+  if (!newsCache[key]) {
+    newsCache[key] = finnhub(`/company-news?symbol=${encodeURIComponent(t)}&from=${from}&to=${to}`, priority)
+      .then(l => Array.isArray(l) ? l.filter(n => {
+        if (!n.headline) return false;
+        const d = etDate(n.datetime * 1000);
+        return d >= shiftDate(from, -1) && d <= shiftDate(to, 1);
+      }) : [])
+      .catch(e => { delete newsCache[key]; onApiError(e); return null; });
+  }
+  return newsCache[key];
+}
+
+// Sucht die Schlagzeilen, die eine Bewegung am ehesten erklären
+function explain(s, news, up, day) {
+  if (!news) return null;
+  const first = s.n.split(/[\s(&]/)[0].toLowerCase();
+  const tick = new RegExp("\\b" + s.t.replace(".", "\\.") + "\\b", "i");
+  const top = news.map(n => {
+    const head = n.headline.toLowerCase();
+    const text = head + " " + String(n.summary || "").toLowerCase();
+    const cat = REASONS.find(([, re]) => re.test(text));
+    let sc = 0;
+    if (cat) sc += 2;
+    if ((up ? MOVE_UP : MOVE_DOWN).test(head)) sc += 3;
+    else if ((up ? MOVE_DOWN : MOVE_UP).test(head)) sc -= 3; // Schlagzeile passt nicht zur Richtung
+    if (/\bwhy\b/.test(head)) sc += 2;
+    if (head.includes(first) || tick.test(n.headline)) sc += 2;
+    if (day && etDate(n.datetime * 1000) === day) sc += 1;
+    return { n, sc, cat: cat ? cat[0] : null };
+  }).filter(x => x.sc >= 4).sort((a, b) => b.sc - a.sc || b.n.datetime - a.n.datetime).slice(0, 3);
+  const label = (top.find(x => x.cat) || {}).cat || (top.length ? "Unternehmensnachrichten" : null);
+  return { label, items: top.map(x => x.n) };
+}
+
+function whyHtml(res) {
+  if (res === undefined) return `<p class="muted why-p">Grund wird gesucht …</p>`;
+  if (res === null) return `<p class="muted why-p">Nachrichten konnten nicht geladen werden.</p>`;
+  if (res.tooOld) return `<p class="muted why-p">Nachrichten älter als ein Jahr sind im Gratis-Plan nicht verfügbar.</p>`;
+  if (!res.items.length) return `<p class="muted why-p">Kein eindeutiger Grund in den Nachrichten gefunden – vermutlich eine allgemeine Marktbewegung.</p>`;
+  return `<div class="why-label">Wahrscheinlicher Grund: ${esc(res.label)}</div>
+    <ul class="why-list">${res.items.map(n => `<li><a href="${esc(safeUrl(n.url))}" target="_blank" rel="noopener">${esc(n.headline)}</a>
+      <span class="src">${esc(n.source)} · ${new Date(n.datetime * 1000).toLocaleDateString("de-CH")}</span></li>`).join("")}</ul>`;
+}
+
+// Heutige Ausreisser
+const todayWhy = {};
+const outlierKey = s => s.t + "|" + etDate(((quotes[s.t] && quotes[s.t].t) || Date.now() / 1000) * 1000);
+const todayList = () => STOCKS.filter(isOutlier).sort((a, b) => Math.abs(quotes[b.t].dp) - Math.abs(quotes[a.t].dp));
+
+function loadTodayWhy(s, priority = false) {
+  const key = outlierKey(s);
+  if (key in todayWhy) return;
+  todayWhy[key] = undefined;
+  const day = key.split("|")[1];
+  const up = quotes[s.t].dp > 0;
+  getNews(s.t, shiftDate(day, -2), day, priority).then(news => {
+    todayWhy[key] = explain(s, news, up, day);
+    if (news === null) delete todayWhy[key]; // später nochmals versuchen
+    renderToday();
+    if (current === s) fillWhy(s);
+  });
+}
+function updateTodayOutliers() { todayList().slice(0, 8).forEach(s => loadTodayWhy(s, true)); renderToday(); }
+
+function renderToday() {
+  const box = $("today");
+  const moves = STOCKS.map(s => quotes[s.t]?.dp).filter(v => v != null).sort((a, b) => a - b);
+  if (!moves.length) { box.hidden = true; return; }
+  box.hidden = false;
+  const list = todayList();
+  const med = moves[Math.floor(moves.length / 2)];
+  const mkt = `Median aller ${moves.length} Aktien: <span class="${med >= 0 ? "pos" : "neg"}">${pct(med)}</span>`;
+  const short = res => {
+    if (res === undefined) return `<span class="muted">Grund wird gesucht …</span>`;
+    if (!res || !res.items.length) return `<span class="muted">Kein klarer Grund in den Nachrichten</span>`;
+    const n = res.items[0];
+    return `<b>${esc(res.label)}</b> · <a href="${esc(safeUrl(n.url))}" target="_blank" rel="noopener">${esc(n.headline)}</a>`;
+  };
+  box.innerHTML = `
+    <div class="today-head">
+      <h2>Auffällige Kursbewegungen heute</h2>
+      <span class="sub">${list.length ? list.length + (list.length === 1 ? " Ausreisser" : " Ausreisser") : "Keine aussergewöhnlichen Bewegungen"} · ${mkt}</span>
+    </div>
+    ${list.slice(0, 8).map(s => {
+      const c = quotes[s.t].dp;
+      return `<div class="today-row" data-t="${esc(s.t)}" tabindex="0" role="button">
+        <span class="tr-name"><span class="sym">${esc(s.t)}</span><span class="cname">${esc(s.n)}</span></span>
+        <span class="tr-chg ${c >= 0 ? "pos" : "neg"}">${pct(c)}</span>
+        <span class="tr-why">${short(todayWhy[outlierKey(s)])}</span>
+      </div>`;
+    }).join("")}
+    ${list.length > 8 ? `<div class="today-more muted">… und ${list.length - 8} weitere (Sortierung «Tagesgewinner» / «Tagesverlierer»)</div>` : ""}`;
+}
+$("today").addEventListener("click", e => {
+  if (e.target.closest("a")) return;
+  const row = e.target.closest(".today-row"); if (row) openDetail(row.dataset.t);
+});
+$("today").addEventListener("keydown", e => {
+  const row = e.target.closest(".today-row");
+  if (row && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); openDetail(row.dataset.t); }
+});
+
 const price = s => quotes[s.t]?.c ?? null;
 const chg = s => quotes[s.t]?.dp ?? null;
 const div = s => metrics[s.t]?.div ?? null;
@@ -287,6 +419,7 @@ function cardHtml(s) {
     s.tags.includes("up") ? '<span class="flag up">Up and Coming</span>' : "",
     s.tags.includes("hr") ? '<span class="flag hr">High Risk</span>' : "",
     d != null && d >= 4 ? '<span class="flag dv">Dividende</span>' : "",
+    isOutlier(s) ? '<span class="flag ol">Ausreisser</span>' : "",
   ].join("");
   return `
   <article class="card" tabindex="0" role="button" data-t="${esc(s.t)}" aria-label="${esc(s.n)} – Details öffnen">
@@ -323,6 +456,7 @@ function render() {
     .sort(mode.cmp);
   $("count").textContent = `${list.length} ${list.length === 1 ? "Aktie" : "Aktien"}`;
   $("grid").innerHTML = list.length ? list.map(cardHtml).join("") : `<p class="empty">Keine Aktien gefunden.</p>`;
+  renderToday();
 }
 
 function updateMeta() {
@@ -427,6 +561,10 @@ function ensureChart() {
     crosshair: { mode: LightweightCharts.CrosshairMode.Normal },
     localization: { locale: "de-CH" },
   });
+  chart.subscribeClick(p => {
+    const o = p && p.time != null && chartOutliers.find(x => x.time === p.time);
+    if (o) showChartWhy(o);
+  });
   applyChartTheme();
 }
 function applyChartTheme() {
@@ -465,6 +603,60 @@ async function fetchCandles(t, r) {
 
 let candles = [];
 let chartReq = 0;
+let chartOutliers = [];
+
+// Tage/Wochen mit aussergewöhnlicher Bewegung (> 3 Standardabweichungen und Mindestgrösse)
+function findOutliers(rows, r) {
+  if (r.intraday || rows.length < 10) return [];
+  const rets = rows.slice(1).map((c, i) => ({ time: c.time, ret: (c.close / rows[i].close - 1) * 100 }));
+  const mean = rets.reduce((a, x) => a + x.ret, 0) / rets.length;
+  const sd = Math.sqrt(rets.reduce((a, x) => a + (x.ret - mean) ** 2, 0) / rets.length);
+  const minPct = r.interval === "1day" ? 4 : r.interval === "1week" ? 8 : 15;
+  return rets.filter(x => Math.abs(x.ret) >= Math.max(3 * sd, minPct))
+    .sort((a, b) => Math.abs(b.ret) - Math.abs(a.ret)).slice(0, 8)
+    .sort((a, b) => a.time - b.time)
+    .map(x => ({ ...x, date: new Date(x.time * 1000).toISOString().slice(0, 10), interval: r.interval }));
+}
+
+function renderOutlierList() {
+  const el = $("dOutliers");
+  if (!chartOutliers.length) { el.hidden = true; return; }
+  el.hidden = false;
+  const unit = { "1day": "", "1week": " (Woche)", "1month": " (Monat)" };
+  el.innerHTML = `<div class="ol-head">Ausreisser in diesem Zeitraum <span class="muted">– Pfeil im Chart oder Datum anklicken</span></div>
+    <div class="ol-list">${chartOutliers.map((o, i) =>
+      `<button type="button" class="ol-btn" data-i="${i}">${fmtDate(o.date)}${unit[o.interval] || ""} <b class="${o.ret >= 0 ? "pos" : "neg"}">${pct(o.ret)}</b></button>`).join("")}</div>`;
+}
+$("dOutliers").addEventListener("click", e => {
+  const b = e.target.closest(".ol-btn"); if (b) showChartWhy(chartOutliers[+b.dataset.i]);
+});
+
+async function showChartWhy(o) {
+  const s = current; if (!s || !o) return;
+  document.querySelectorAll(".ol-btn").forEach(b => b.classList.toggle("active", chartOutliers[+b.dataset.i] === o));
+  const el = $("dOutlierWhy");
+  el.hidden = false;
+  el.className = "why-box " + (o.ret >= 0 ? "up" : "down");
+  const span = o.interval === "1day" ? [-1, 0] : o.interval === "1week" ? [-1, 6] : [0, 30];
+  const from = shiftDate(o.date, span[0]), to = shiftDate(o.date, span[1]);
+  const title = `<div class="why-title">${fmtDate(o.date)}: <span class="${o.ret >= 0 ? "pos" : "neg"}">${pct(o.ret)}</span></div>`;
+  if (to < shiftDate(etDate(Date.now()), -365)) { el.innerHTML = title + whyHtml({ tooOld: true }); return; }
+  el.innerHTML = title + whyHtml(undefined);
+  const news = await getNews(s.t, from, to, true);
+  if (current !== s) return;
+  el.innerHTML = title + whyHtml(explain(s, news, o.ret > 0, o.interval === "1day" ? o.date : null));
+}
+
+function fillWhy(s) {
+  const el = $("dWhy");
+  if (!isOutlier(s)) { el.hidden = true; return; }
+  const c = quotes[s.t].dp;
+  loadTodayWhy(s, true);
+  el.hidden = false;
+  el.className = "why-box " + (c >= 0 ? "up" : "down");
+  el.innerHTML = `<div class="why-title">Aussergewöhnliche Bewegung heute: <span class="${c >= 0 ? "pos" : "neg"}">${pct(c)}</span></div>` +
+    whyHtml(todayWhy[outlierKey(s)]);
+}
 async function loadChart() {
   if (!current) return;
   const r = RANGES.find(x => x.k === range);
@@ -481,6 +673,8 @@ async function loadChart() {
     const rows = await fetchCandles(current.t, r);
     if (req !== chartReq) return;
     candles = rows;
+    chartOutliers = findOutliers(rows, r);
+    renderOutlierList();
     drawChart();
     chartMsg(rows.length ? "" : "Keine Kursdaten für diesen Zeitraum.");
   } catch (e) {
@@ -515,6 +709,12 @@ function drawChart() {
   } else {
     mainSeries = chart.addAreaSeries({ lineColor: acc, lineWidth: 2, topColor: acc + "55", bottomColor: acc + "05" });
     mainSeries.setData(candles.map(c => ({ time: c.time, value: c.close })));
+  }
+  if (chartOutliers.length) {
+    mainSeries.setMarkers(chartOutliers.map(o => ({
+      time: o.time, position: o.ret >= 0 ? "belowBar" : "aboveBar", color: o.ret >= 0 ? up : down,
+      shape: o.ret >= 0 ? "arrowUp" : "arrowDown", text: (o.ret > 0 ? "+" : "") + Math.round(o.ret) + "%",
+    })));
   }
   mainSeries.priceScale().applyOptions({ scaleMargins: { top: 0.08, bottom: $("volToggle").checked ? 0.24 : 0.06 } });
 
@@ -591,7 +791,7 @@ function fillRecs(s) {
 async function fillProfile(s) {
   $("dAbout").textContent = s.txt;
   const render = p => {
-    if (p && p.logo) { $("dLogo").src = safeUrl(p.logo); $("dLogo").style.display = "block"; }
+    if (p && p.logo) { $("dLogo").onerror = () => { $("dLogo").style.display = "none"; }; $("dLogo").src = safeUrl(p.logo); $("dLogo").style.display = "block"; }
     const rows = [
       ["Herkunft", esc(s.from)], ["Branche", esc((p && p.finnhubIndustry) || s.s)],
       ["Börsengang", p && p.ipo ? new Date(p.ipo).toLocaleDateString("de-CH") : "–"],
@@ -631,7 +831,8 @@ async function openDetail(t) {
   const s = bySym[t]; if (!s) return;
   current = s;
   $("dLogo").style.display = "none"; $("dLogo").removeAttribute("src");
-  fillHeader(s); fillFacts(s); fillScore(s); fillRecs(s);
+  fillHeader(s); fillFacts(s); fillScore(s); fillRecs(s); fillWhy(s);
+  chartOutliers = []; candles = []; renderOutlierList(); $("dOutlierWhy").hidden = true;
   $("overlay").classList.add("show");
   document.body.style.overflow = "hidden";
   if (location.hash !== "#" + t) history.replaceState(null, "", "#" + encodeURIComponent(t));
