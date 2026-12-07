@@ -24,7 +24,7 @@ async function api(path, tries = 4) {
   throw new Error(`Limit bei ${path}`);
 }
 
-const out = { updated: new Date().toISOString(), metrics: {}, recs: {}, profiles: {} };
+const out = { updated: new Date().toISOString(), metrics: {}, recs: {}, profiles: {}, quotes: {} };
 let failed = 0;
 for (const s of STOCKS) {
   const sym = encodeURIComponent(s.t);
@@ -44,6 +44,8 @@ for (const s of STOCKS) {
     out.recs[s.t] = Array.isArray(r) && r.length ? r[0] : null;
     const p = await api(`/stock/profile2?symbol=${sym}`);
     out.profiles[s.t] = p && p.name ? { logo: p.logo, finnhubIndustry: p.finnhubIndustry, ipo: p.ipo, weburl: p.weburl } : {};
+    const q = await api(`/quote?symbol=${sym}`);
+    if (q && q.c) out.quotes[s.t] = q;
     console.log("ok", s.t);
   } catch (e) {
     failed++;

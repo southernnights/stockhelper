@@ -42,6 +42,7 @@ const BG_PER_MIN = 46;    // für Hintergrund-Abrufe – lässt Reserve für Kli
 let callTimes = [];
 const queue = [];
 let pumping = false;
+let pauseUntil = 0;   // nach "429 Limit" alle Anfragen kurz anhalten
 
 function finnhub(path, priority = false) {
   return new Promise((resolve, reject) => {
@@ -54,6 +55,7 @@ async function pump() {
   if (pumping) return;
   pumping = true;
   while (queue.length) {
+    if (Date.now() < pauseUntil) { await sleep(pauseUntil - Date.now()); continue; }
     const now = Date.now();
     callTimes = callTimes.filter(t => now - t < 60000);
     const limit = queue[0].priority ? MAX_PER_MIN : BG_PER_MIN;
@@ -64,7 +66,7 @@ async function pump() {
     fetch(`https://finnhub.io/api/v1${job.path}${sep}token=${encodeURIComponent(FINNHUB_KEY)}`)
       .then(r => {
         if (r.status === 401 || r.status === 403) throw new Error("auth");
-        if (r.status === 429) { setTimeout(() => { queue.unshift(job); pump(); }, 5000); return undefined; }
+        if (r.status === 429) { pauseUntil = Date.now() + 20000; queue.unshift(job); pump(); return undefined; }
         return r.json().then(job.resolve);
       })
       .catch(job.reject);
@@ -76,12 +78,12 @@ async function pump() {
 /* =========================================================
    Daten
    ========================================================= */
-const quotes = {};                                   // t -> {c,d,dp,h,l,o,pc}
+const quotes = recall("sh_quotes_v1", DAY) || {};    // t -> {c,d,dp,h,l,o,pc} – letzte Kurse aus dem Speicher
 const metrics = recall("sh_metrics_v2", DAY) || {};  // t -> {...}
 const recs = recall("sh_recs_v1", DAY) || {};        // t -> {strongBuy,...,period} | null
 const profiles = recall("sh_profiles_v1", 7 * DAY) || {};
 let usdChf = 0.80;
-let lastUpdate = null;
+let lastUpdate = (() => { try { const o = JSON.parse(localStorage.getItem("sh_quotes_v1")); return o && Date.now() - o.time < DAY ? new Date(o.time) : null; } catch (e) { return null; } })();
 let authFailed = false;
 
 function showAlert(html) { $("alert").innerHTML = html; $("alert").style.display = "block"; }
@@ -93,16 +95,19 @@ function onApiError(e) {
   }
 }
 
-async function loadQuotes() {
+async function loadQuotes(force = false) {
+  // Beim Neuladen nicht sofort wieder alle Kurse holen, wenn die gespeicherten noch frisch sind
+  const fresh = (window.REFRESH_SECONDS || 120) * 1000 - 5000;
+  if (!force && lastUpdate && Date.now() - lastUpdate < fresh) { updateTodayOutliers(); return; }
   let ok = 0, lastErr = "";
   await Promise.all(STOCKS.map(s =>
     finnhub(`/quote?symbol=${encodeURIComponent(s.t)}`)
       .then(q => { if (q && q.c) { ok++; quotes[s.t] = q; scheduleRender(); } else if (q && q.error) lastErr = q.error; })
       .catch(e => { lastErr = (e && e.message) || String(e); onApiError(e); })));
-  if (!ok && !authFailed) {
+  if (!ok && !authFailed && !Object.keys(quotes).length) {
     showAlert(`<strong>Kurse konnten nicht geladen werden.</strong> Möglicherweise blockiert ein Werbeblocker oder der Tracking-Schutz des Browsers <code>finnhub.io</code>. Fehler: <code>${esc(lastErr || "keine Daten")}</code>`);
   }
-  lastUpdate = new Date();
+  if (ok) { lastUpdate = new Date(); store("sh_quotes_v1", quotes); }
   updateTodayOutliers();
   updateMeta();
   if (current) fillHeader(current);
@@ -141,6 +146,8 @@ async function loadSnapshot() {
     if (Date.now() - Date.parse(j.updated) > 5 * DAY) return; // zu alt
     Object.assign(metrics, j.metrics || {});
     Object.assign(recs, j.recs || {});
+    for (const [t, q] of Object.entries(j.quotes || {})) if (!quotes[t] && q && q.c) quotes[t] = q;
+    if (!lastUpdate && j.quotes) lastUpdate = new Date(j.updated);
     for (const [t, p] of Object.entries(j.profiles || {})) if (!profiles[t]) profiles[t] = p;
     scheduleRender();
   } catch (e) {}
@@ -678,7 +685,7 @@ function render() {
 
 function updateMeta() {
   $("updated").textContent = lastUpdate
-    ? "Kurse aktualisiert " + lastUpdate.toLocaleTimeString("de-CH")
+    ? "Kurse aktualisiert " + (new Date().toDateString() === lastUpdate.toDateString() ? "" : lastUpdate.toLocaleDateString("de-CH") + " ") + lastUpdate.toLocaleTimeString("de-CH", { hour: "2-digit", minute: "2-digit" })
     : FINNHUB_KEY ? "Kurse werden geladen …" : "";
 }
 
@@ -1135,7 +1142,7 @@ if (!FINNHUB_KEY) {
 } else {
   loadFx();
   loadSnapshot().then(() => { loadQuotes(); loadFundamentals(); });
-  setInterval(() => { if (!document.hidden) loadQuotes(); }, (window.REFRESH_SECONDS || 120) * 1000);
+  setInterval(() => { if (!document.hidden) loadQuotes(true); }, (window.REFRESH_SECONDS || 120) * 1000);
 }
 
 const initial = decodeURIComponent(location.hash.slice(1));
