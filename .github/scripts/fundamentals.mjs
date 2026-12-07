@@ -4,12 +4,14 @@
 import { readFileSync, writeFileSync, mkdirSync } from "node:fs";
 import vm from "node:vm";
 
-const ctx = { window: {} };
-vm.createContext(ctx);
-vm.runInContext(readFileSync("config.js", "utf8"), ctx);
-vm.runInContext(readFileSync("data.js", "utf8"), ctx);
-const KEY = process.env.FINNHUB_KEY || ctx.window.FINNHUB_KEY;
-const STOCKS = ctx.window.STOCKS;
+function loadStocks() {
+  const ctx = { window: {} };
+  vm.createContext(ctx);
+  vm.runInContext(readFileSync("config.js", "utf8"), ctx);
+  vm.runInContext(readFileSync("data.js", "utf8"), ctx);
+  return ctx.window;
+}
+const KEY = process.env.FINNHUB_KEY || loadStocks().FINNHUB_KEY;
 if (!KEY) throw new Error("Kein Finnhub-Schlüssel gefunden");
 
 const sleep = ms => new Promise(r => setTimeout(r, ms));
@@ -23,6 +25,41 @@ async function api(path, tries = 4) {
   }
   throw new Error(`Limit bei ${path}`);
 }
+
+// Jede Nacht prüfen, ob Anthropic bzw. OpenAI an der Börse sind – wenn ja, automatisch aufnehmen
+const WATCH = [
+  { name: "Anthropic", re: /^anthropic\b/i, s: "KI", txt: "Entwickler der KI Claude – frisch an der Börse, noch wenig Kursgeschichte." },
+  { name: "OpenAI", re: /^open\s?ai\b/i, s: "KI", txt: "Entwickler von ChatGPT – frisch an der Börse, noch wenig Kursgeschichte." },
+];
+function exchangeOf(x = "") {
+  x = x.toUpperCase();
+  if (x.includes("NASDAQ")) return "NASDAQ";
+  if (x.includes("NEW YORK") || x.includes("NYSE")) return "NYSE";
+  if (x.includes("OTC")) return "OTC";
+  return null;
+}
+for (const w of WATCH) {
+  try {
+    if (loadStocks().STOCKS.some(s => w.re.test(s.n))) { console.log(w.name, "schon in der Liste"); continue; }
+    const res = await api(`/search?q=${encodeURIComponent(w.name)}&exchange=US`);
+    const hit = (res.result || []).find(r => r.type === "Common Stock" && w.re.test(r.description || "") && !r.symbol.includes("."));
+    if (!hit) { console.log(w.name, "noch nicht an der Börse"); continue; }
+    const p = await api(`/stock/profile2?symbol=${encodeURIComponent(hit.symbol)}`);
+    const ex = exchangeOf(p && p.exchange);
+    if (!p || !w.re.test(p.name || "") || !ex) { console.log(w.name, "Treffer unsicher, übersprungen:", hit.symbol, p && p.exchange); continue; }
+    const line = `  { n:${JSON.stringify(w.name)}, t:${JSON.stringify(hit.symbol)}, ex:"${ex}", from:"USA", risk:5, s:${JSON.stringify(w.s)}, tags:["up","hr"], txt:${JSON.stringify(w.txt)} },\n`;
+    let src = readFileSync("data.js", "utf8");
+    const mark = ex === "NASDAQ" ? "  // NYSE\n" : ex === "NYSE" ? "  // OTC" : "];";
+    const i = src.indexOf(mark);
+    if (i < 0) throw new Error("Stelle in data.js nicht gefunden");
+    src = src.slice(0, i) + line + src.slice(i);
+    writeFileSync("data.js", src);
+    console.log("NEU AN DER BÖRSE:", w.name, hit.symbol, ex);
+  } catch (e) {
+    console.warn("Prüfung", w.name, "fehlgeschlagen:", e.message);
+  }
+}
+const STOCKS = loadStocks().STOCKS;
 
 const out = { updated: new Date().toISOString(), metrics: {}, recs: {}, profiles: {}, quotes: {} };
 let failed = 0;

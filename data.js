@@ -43,7 +43,6 @@ window.STOCKS = [
   { n:"On Holding", t:"ONON", ex:"NYSE", from:"Schweiz", risk:3, s:"Sportartikel", tags:["up"], txt:"Zürcher Laufschuhmarke mit schnellem Wachstum." },
   { n:"SAP", t:"SAP", ex:"NYSE", from:"Deutschland", risk:2, s:"Software", tags:[], txt:"Grösster Softwarekonzern Europas." },
   { n:"Novo Nordisk", t:"NVO", ex:"NYSE", from:"Dänemark", risk:3, s:"Pharma", tags:[], txt:"Diabetes- und Abnehmmedikamente, zuletzt stark gefallen." },
-  { n:"McDonald's", t:"MCD", ex:"NYSE", from:"USA", risk:1, s:"Gastronomie", tags:[], txt:"Grösste Fast-Food-Kette der Welt, erhöht die Dividende seit Jahrzehnten." },
   { n:"ExxonMobil", t:"XOM", ex:"NYSE", from:"USA", risk:2, s:"Energie", tags:[], txt:"Grösster US-Ölkonzern, solide Dividende, abhängig vom Ölpreis." },
   // OTC (US-Handel ausländischer Aktien)
   { n:"Nestlé", t:"NSRGY", ex:"OTC", from:"Schweiz", risk:1, s:"Lebensmittel", tags:[], txt:"Grösster Lebensmittelkonzern der Welt, sehr stabile Dividende." },
@@ -51,7 +50,6 @@ window.STOCKS = [
   { n:"ABB", t:"ABBNY", ex:"OTC", from:"Schweiz", risk:2, s:"Industrie", tags:[], txt:"Elektrotechnik und Automation, profitiert von der Elektrifizierung." },
   { n:"Zurich Insurance", t:"ZURVY", ex:"OTC", from:"Schweiz", risk:1, s:"Versicherung", tags:[], txt:"Grosse Versicherung mit hoher Dividende." },
   { n:"Swisscom", t:"SCMWY", ex:"OTC", from:"Schweiz", risk:1, s:"Telekom", tags:[], txt:"Telekom-Marktführer der Schweiz, sehr defensiv." },
-  { n:"Sika", t:"SXYAY", ex:"OTC", from:"Schweiz", risk:2, s:"Bauchemie", tags:[], txt:"Zuger Weltmarktführer für Bauchemie und Klebstoffe." },
   { n:"Allianz", t:"ALIZY", ex:"OTC", from:"Deutschland", risk:1, s:"Versicherung", tags:[], txt:"Grösste Versicherung Europas, hohe Dividende." },
   { n:"Siemens", t:"SIEGY", ex:"OTC", from:"Deutschland", risk:2, s:"Industrie", tags:[], txt:"Industrie, Automatisierung und Digitalisierung." },
   { n:"BASF", t:"BASFY", ex:"OTC", from:"Deutschland", risk:3, s:"Chemie", tags:[], txt:"Chemiekonzern mit hoher, aber schwankender Dividende." },
