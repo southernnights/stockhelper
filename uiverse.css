@@ -246,3 +246,5 @@
   26%  { transform: scale(1); box-shadow: 0 0 20px var(--accent); }
 }
 .loader-text { font-size: 13px; color: var(--muted); }
+
+.theme-switch__stars-container svg { width: 100%; height: auto; display: block; }
