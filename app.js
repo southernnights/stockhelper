@@ -42,7 +42,8 @@ const BG_PER_MIN = 46;    // für Hintergrund-Abrufe – lässt Reserve für Kli
 let callTimes = [];
 const queue = [];
 let pumping = false;
-let pauseUntil = 0;   // nach "429 Limit" alle Anfragen kurz anhalten
+let pauseUntil = 0;
+let anyOk = false;     // hat überhaupt schon eine Anfrage geklappt?   // nach "429 Limit" alle Anfragen kurz anhalten
 
 function finnhub(path, priority = false) {
   return new Promise((resolve, reject) => {
@@ -63,13 +64,23 @@ async function pump() {
     const job = queue.shift();
     callTimes.push(Date.now());
     const sep = job.path.includes("?") ? "&" : "?";
-    fetch(`https://finnhub.io/api/v1${job.path}${sep}token=${encodeURIComponent(FINNHUB_KEY)}`)
+    const ctl = new AbortController();
+    const timer = setTimeout(() => ctl.abort(), 12000); // hängende Anfrage nicht ewig warten
+    // Limit-Antworten (429) kommen teils ohne CORS-Header an und sehen dann wie ein Netzwerkfehler aus
+    const retry = (err, max = 4) => {
+      job.tries = (job.tries || 0) + 1;
+      if (job.tries > max) return job.reject(err);
+      pauseUntil = Math.max(pauseUntil, Date.now() + 5000);
+      queue.unshift(job); pump();
+    };
+    fetch(`https://finnhub.io/api/v1${job.path}${sep}token=${encodeURIComponent(FINNHUB_KEY)}`, { signal: ctl.signal })
+      .finally(() => clearTimeout(timer))
       .then(r => {
-        if (r.status === 401 || r.status === 403) throw new Error("auth");
-        if (r.status === 429) { pauseUntil = Date.now() + 20000; queue.unshift(job); pump(); return undefined; }
-        return r.json().then(job.resolve);
-      })
-      .catch(job.reject);
+        if (r.status === 401 || r.status === 403) return job.reject(new Error("auth"));
+        if (r.status === 429 || r.status >= 500) return retry(new Error("Limit/Server " + r.status));
+        anyOk = true;
+        return r.json().then(job.resolve, () => job.resolve(null));
+      }, err => retry(err, anyOk ? 4 : 1)); // nie etwas erreicht (z. B. Blocker) → schnell aufgeben
     await sleep(40);
   }
   pumping = false;
@@ -102,7 +113,7 @@ async function loadQuotes(force = false) {
   let ok = 0, lastErr = "";
   await Promise.all(STOCKS.map(s =>
     finnhub(`/quote?symbol=${encodeURIComponent(s.t)}`)
-      .then(q => { if (q && q.c) { ok++; quotes[s.t] = q; scheduleRender(); } else if (q && q.error) lastErr = q.error; })
+      .then(q => { if (q && q.c) { ok++; quotes[s.t] = q; scheduleRender(); renderTodaySoon(); } else if (q && q.error) lastErr = q.error; })
       .catch(e => { lastErr = (e && e.message) || String(e); onApiError(e); })));
   if (!ok && !authFailed && !Object.keys(quotes).length) {
     showAlert(`<strong>Kurse konnten nicht geladen werden.</strong> Möglicherweise blockiert ein Werbeblocker oder der Tracking-Schutz des Browsers <code>finnhub.io</code>. Fehler: <code>${esc(lastErr || "keine Daten")}</code>`);
@@ -111,6 +122,36 @@ async function loadQuotes(force = false) {
   updateTodayOutliers();
   updateMeta();
   if (current) fillHeader(current);
+}
+
+// Live-Kurse per WebSocket: eine Verbindung für alle Aktien, zählt nicht ans Abfrage-Limit
+let wsLive = 0, wsSaved = 0, wsWhy = 0;
+function startLive() {
+  if (!window.WebSocket) return;
+  let ws;
+  try { ws = new WebSocket(`wss://ws.finnhub.io?token=${encodeURIComponent(FINNHUB_KEY)}`); } catch (e) { return; }
+  ws.onopen = () => STOCKS.forEach(s => ws.send(JSON.stringify({ type: "subscribe", symbol: s.t })));
+  ws.onmessage = ev => {
+    let m; try { m = JSON.parse(ev.data); } catch (e) { return; }
+    if (!m || m.type !== "trade" || !Array.isArray(m.data)) return;
+    let changed = false;
+    for (const tr of m.data) {
+      const q = quotes[tr.s];
+      if (!q || !q.pc || !(tr.p > 0)) continue;
+      q.c = tr.p; q.d = tr.p - q.pc; q.dp = q.d / q.pc * 100;
+      if (q.h && tr.p > q.h) q.h = tr.p;
+      if (q.l && tr.p < q.l) q.l = tr.p;
+      changed = true;
+    }
+    if (!changed) return;
+    const now = Date.now();
+    wsLive = now; lastUpdate = new Date(now);
+    scheduleRender(); renderTodaySoon(); updateMeta();
+    if (current && m.data.some(tr => tr.s === current.t)) fillHeader(current);
+    if (now - wsSaved > 30000) { wsSaved = now; store("sh_quotes_v1", quotes); }
+    if (now - wsWhy > 60000) { wsWhy = now; updateTodayOutliers(); }
+  };
+  ws.onclose = () => setTimeout(startLive, 30000);
 }
 
 async function loadMetric(t, priority = false) {
@@ -479,6 +520,8 @@ function loadTodayWhy(s, priority = false) {
     if (current === s) fillWhy(s);
   });
 }
+let todayTimer = 0;
+function renderTodaySoon() { if (!todayTimer) todayTimer = setTimeout(() => { todayTimer = 0; renderToday(); }, 300); }
 function updateTodayOutliers() { todayList().slice(0, 8).forEach(s => loadTodayWhy(s, true)); renderToday(); }
 
 function renderToday() {
@@ -1141,8 +1184,14 @@ if (!FINNHUB_KEY) {
   showAlert('<strong>Kein Finnhub-Schlüssel eingetragen.</strong> Gratis registrieren auf <a href="https://finnhub.io/register" target="_blank" rel="noopener">finnhub.io</a> und den Schlüssel in <code>config.js</code> einfügen.');
 } else {
   loadFx();
-  loadSnapshot().then(() => { loadQuotes(); loadFundamentals(); });
-  setInterval(() => { if (!document.hidden) loadQuotes(true); }, (window.REFRESH_SECONDS || 120) * 1000);
+  loadSnapshot().then(() => loadQuotes()).then(() => { startLive(); loadFundamentals(); });
+  // Abfragen nur, wenn der WebSocket gerade keine Kurse liefert (z. B. Börse zu)
+  let lastPoll = Date.now();
+  setInterval(() => {
+    if (document.hidden) return;
+    const wsOk = Date.now() - wsLive < 90000;
+    if (!wsOk || Date.now() - lastPoll > 10 * 60000) { lastPoll = Date.now(); loadQuotes(true); }
+  }, (window.REFRESH_SECONDS || 120) * 1000);
 }
 
 const initial = decodeURIComponent(location.hash.slice(1));
