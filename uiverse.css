@@ -1,0 +1,248 @@
+/* ==========================================================================
+   UI-Elemente von Uiverse.io (MIT-Lizenz, https://github.com/uiverse-io/galaxy)
+   für Stockhelper angepasst.
+   ========================================================================== */
+
+/* --------------------------------------------------------------------------
+   1) Hell/Dunkel-Schalter
+   From Uiverse.io by Galahhad - Source: https://youtu.be/S6T6hrc8cQo - Tags: switch, light&dark, bounce animation
+   -------------------------------------------------------------------------- */
+.theme-switch {
+  --toggle-size: 12px;
+  /* the size is adjusted using font-size,
+     this is not transform scale,
+     so you can choose any size */
+  --container-width: 5.625em;
+  --container-height: 2.5em;
+  --container-radius: 6.25em;
+  /* radius 0 - minecraft mode :) */
+  --container-light-bg: #3D7EAE;
+  --container-night-bg: #1D1F2C;
+  --circle-container-diameter: 3.375em;
+  --sun-moon-diameter: 2.125em;
+  --sun-bg: #ECCA2F;
+  --moon-bg: #C4C9D1;
+  --spot-color: #959DB1;
+  --circle-container-offset: calc((var(--circle-container-diameter) - var(--container-height)) / 2 * -1);
+  --stars-color: #fff;
+  --clouds-color: #F3FDFF;
+  --back-clouds-color: #AACADF;
+  --transition: .5s cubic-bezier(0, -0.02, 0.4, 1.25);
+  --circle-transition: .3s cubic-bezier(0, -0.02, 0.35, 1.17);
+}
+
+.theme-switch, .theme-switch *, .theme-switch *::before, .theme-switch *::after {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+  font-size: var(--toggle-size);
+}
+
+.theme-switch__container {
+  width: var(--container-width);
+  height: var(--container-height);
+  background-color: var(--container-light-bg);
+  border-radius: var(--container-radius);
+  overflow: hidden;
+  cursor: pointer;
+  box-shadow: 0em -0.062em 0.062em rgba(0, 0, 0, 0.25), 0em 0.062em 0.125em rgba(255, 255, 255, 0.94);
+  transition: var(--transition);
+  position: relative;
+}
+
+.theme-switch__container::before {
+  content: "";
+  position: absolute;
+  z-index: 1;
+  inset: 0;
+  box-shadow: 0em 0.05em 0.187em rgba(0, 0, 0, 0.25) inset, 0em 0.05em 0.187em rgba(0, 0, 0, 0.25) inset;
+  border-radius: var(--container-radius)
+}
+
+.theme-switch__checkbox {
+  position: absolute; opacity: 0; width: 1px; height: 1px; /* statt display:none – per Tastatur bedienbar */
+}
+
+.theme-switch__circle-container {
+  width: var(--circle-container-diameter);
+  height: var(--circle-container-diameter);
+  background-color: rgba(255, 255, 255, 0.1);
+  position: absolute;
+  left: var(--circle-container-offset);
+  top: var(--circle-container-offset);
+  border-radius: var(--container-radius);
+  box-shadow: inset 0 0 0 3.375em rgba(255, 255, 255, 0.1), inset 0 0 0 3.375em rgba(255, 255, 255, 0.1), 0 0 0 0.625em rgba(255, 255, 255, 0.1), 0 0 0 1.25em rgba(255, 255, 255, 0.1);
+  display: -ms-flexbox;
+  display: flex;
+  transition: var(--circle-transition);
+  pointer-events: none;
+}
+
+.theme-switch__sun-moon-container {
+  pointer-events: auto;
+  position: relative;
+  z-index: 2;
+  width: var(--sun-moon-diameter);
+  height: var(--sun-moon-diameter);
+  margin: auto;
+  border-radius: var(--container-radius);
+  background-color: var(--sun-bg);
+  box-shadow: 0.062em 0.062em 0.062em 0em rgba(254, 255, 239, 0.61) inset, 0em -0.062em 0.062em 0em #a1872a inset;
+  filter: drop-shadow(0.062em 0.125em 0.125em rgba(0, 0, 0, 0.25)) drop-shadow(0em 0.062em 0.125em rgba(0, 0, 0, 0.25));
+  overflow: hidden;
+  transition: var(--transition);
+}
+
+.theme-switch__moon {
+  transform: translateX(100%);
+  width: 100%;
+  height: 100%;
+  background-color: var(--moon-bg);
+  border-radius: inherit;
+  box-shadow: 0.062em 0.062em 0.062em 0em rgba(254, 255, 239, 0.61) inset, 0em -0.062em 0.062em 0em #969696 inset;
+  transition: var(--transition);
+  position: relative;
+}
+
+.theme-switch__spot {
+  position: absolute;
+  top: 0.75em;
+  left: 0.312em;
+  width: 0.75em;
+  height: 0.75em;
+  border-radius: var(--container-radius);
+  background-color: var(--spot-color);
+  box-shadow: 0em 0.0312em 0.062em rgba(0, 0, 0, 0.25) inset;
+}
+
+.theme-switch__spot:nth-of-type(2) {
+  width: 0.375em;
+  height: 0.375em;
+  top: 0.937em;
+  left: 1.375em;
+}
+
+.theme-switch__spot:nth-last-of-type(3) {
+  width: 0.25em;
+  height: 0.25em;
+  top: 0.312em;
+  left: 0.812em;
+}
+
+.theme-switch__clouds {
+  width: 1.25em;
+  height: 1.25em;
+  background-color: var(--clouds-color);
+  border-radius: var(--container-radius);
+  position: absolute;
+  bottom: -0.625em;
+  left: 0.312em;
+  box-shadow: 0.937em 0.312em var(--clouds-color), -0.312em -0.312em var(--back-clouds-color), 1.437em 0.375em var(--clouds-color), 0.5em -0.125em var(--back-clouds-color), 2.187em 0 var(--clouds-color), 1.25em -0.062em var(--back-clouds-color), 2.937em 0.312em var(--clouds-color), 2em -0.312em var(--back-clouds-color), 3.625em -0.062em var(--clouds-color), 2.625em 0em var(--back-clouds-color), 4.5em -0.312em var(--clouds-color), 3.375em -0.437em var(--back-clouds-color), 4.625em -1.75em 0 0.437em var(--clouds-color), 4em -0.625em var(--back-clouds-color), 4.125em -2.125em 0 0.437em var(--back-clouds-color);
+  transition: 0.5s cubic-bezier(0, -0.02, 0.4, 1.25);
+}
+
+.theme-switch__stars-container {
+  position: absolute;
+  color: var(--stars-color);
+  top: -100%;
+  left: 0.312em;
+  width: 2.75em;
+  height: auto;
+  transition: var(--transition);
+}
+
+/* actions */
+
+.theme-switch__checkbox:checked + .theme-switch__container {
+  background-color: var(--container-night-bg);
+}
+
+.theme-switch__checkbox:checked + .theme-switch__container .theme-switch__circle-container {
+  left: calc(100% - var(--circle-container-offset) - var(--circle-container-diameter));
+}
+
+.theme-switch__checkbox:checked + .theme-switch__container .theme-switch__circle-container:hover {
+  left: calc(100% - var(--circle-container-offset) - var(--circle-container-diameter) - 0.187em)
+}
+
+.theme-switch__circle-container:hover {
+  left: calc(var(--circle-container-offset) + 0.187em);
+}
+
+.theme-switch__checkbox:checked + .theme-switch__container .theme-switch__moon {
+  transform: translate(0);
+}
+
+.theme-switch__checkbox:checked + .theme-switch__container .theme-switch__clouds {
+  bottom: -4.062em;
+}
+
+.theme-switch__checkbox:checked + .theme-switch__container .theme-switch__stars-container {
+  top: 50%;
+  transform: translateY(-50%);
+}
+
+.theme-switch { cursor: pointer; display: inline-block; line-height: 0; }
+.theme-switch__checkbox:focus-visible + .theme-switch__container { outline: 2px solid var(--accent); outline-offset: 3px; }
+
+/* --------------------------------------------------------------------------
+   2) Gleitende Tabs ("Glider")
+   From Uiverse.io by Pradeepsaranbishnoi - Tags: radio
+   Angepasst: beliebig viele Tabs, Position per JavaScript, Farbverlauf
+   -------------------------------------------------------------------------- */
+.seg {
+  position: relative; display: inline-flex; align-items: center; padding: 4px; gap: 2px;
+  background: var(--surface); border: 1px solid var(--border); border-radius: 99px;
+  box-shadow: 0 0 1px 0 rgba(24, 94, 224, 0.12), 0 6px 12px -2px rgba(24, 94, 224, 0.10);
+}
+.seg button {
+  position: relative; z-index: 2; display: flex; align-items: center; justify-content: center;
+  height: 32px; min-width: 44px; padding: 0 14px; border: 0; background: none; cursor: pointer;
+  border-radius: 99px; font-size: 13px; font-weight: 500; color: var(--muted);
+  transition: color 0.25s ease-in;
+}
+.seg button:hover { color: var(--text); }
+.seg button.active { color: #fff; }
+.seg .glider {
+  position: absolute; z-index: 1; top: 4px; bottom: 4px; left: 0;
+  width: var(--gw, 0); transform: translateX(var(--gx, 0));
+  background: linear-gradient(135deg, var(--accent), var(--accent-2));
+  border-radius: 99px; box-shadow: 0 6px 16px -6px var(--accent);
+  transition: transform 0.4s cubic-bezier(.3, 1.35, .5, 1), width 0.4s cubic-bezier(.3, 1.35, .5, 1);
+}
+.seg.no-anim .glider { transition: none; }
+
+/* --------------------------------------------------------------------------
+   3) Balken-Loader
+   From Uiverse.io by NlghtM4re - Tags: progress, loader, glow, bars, animated
+   Angepasst: Farben aus dem Theme, kleinere Anzahl Balken
+   -------------------------------------------------------------------------- */
+.loader { display: flex; flex-direction: column; justify-content: center; align-items: center; gap: 18px; }
+.loader-inner { display: flex; justify-content: center; align-items: center; height: 44px; }
+.loader-block {
+  display: inline-block; width: 6px; height: 10px; margin: 2px; border-radius: 3px;
+  background-color: var(--accent); box-shadow: 0 0 24px var(--accent);
+  animation: loader 2.6s infinite;
+}
+.loader-block:nth-child(1) { animation-delay: 0.1s; }
+.loader-block:nth-child(2) { animation-delay: 0.2s; }
+.loader-block:nth-child(3) { animation-delay: 0.3s; }
+.loader-block:nth-child(4) { animation-delay: 0.4s; }
+.loader-block:nth-child(5) { animation-delay: 0.5s; }
+.loader-block:nth-child(6) { animation-delay: 0.6s; }
+.loader-block:nth-child(7) { animation-delay: 0.7s; }
+.loader-block:nth-child(8) { animation-delay: 0.8s; }
+.loader-block:nth-child(9) { animation-delay: 0.9s; }
+.loader-block:nth-child(10) { animation-delay: 1.0s; }
+.loader-block:nth-child(11) { animation-delay: 1.1s; }
+.loader-block:nth-child(12) { animation-delay: 1.2s; }
+.loader-block:nth-child(13) { animation-delay: 1.3s; }
+.loader-block:nth-child(14) { animation-delay: 1.4s; }
+.loader-block:nth-child(15) { animation-delay: 1.5s; }
+.loader-block:nth-child(16) { animation-delay: 1.6s; }
+@keyframes loader {
+  0%   { transform: scale(1); box-shadow: 0 0 20px var(--accent); }
+  13%  { transform: scale(1, 3.4); box-shadow: 0 0 34px var(--accent); }
+  26%  { transform: scale(1); box-shadow: 0 0 20px var(--accent); }
+}
+.loader-text { font-size: 13px; color: var(--muted); }

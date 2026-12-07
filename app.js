@@ -488,14 +488,14 @@ function renderToday() {
   };
   box.innerHTML = `
     <div class="today-head">
-      <h2>Auffällige Kursbewegungen heute</h2>
+      <h2>Auffällige Kursbewegungen heute <span class="live"><span class="ind"></span>LIVE</span></h2>
       <span class="sub">${list.length ? list.length + (list.length === 1 ? " Ausreisser" : " Ausreisser") : "Keine aussergewöhnlichen Bewegungen"} · ${mkt}</span>
     </div>
     ${list.slice(0, 8).map(s => {
       const c = quotes[s.t].dp;
       return `<div class="today-row" data-t="${esc(s.t)}" tabindex="0" role="button">
         <span class="tr-name"><span class="sym">${esc(s.t)}</span><span class="cname">${esc(s.n)}</span></span>
-        <span class="tr-chg ${c >= 0 ? "pos" : "neg"}">${pct(c)}</span>
+        <span class="tr-chg ${c >= 0 ? "pos" : "neg"}"><span>${pct(c)}</span></span>
         <div class="tr-why">${short(todayWhy[outlierKey(s)])}</div>
       </div>`;
     }).join("")}
@@ -544,13 +544,31 @@ const SORTS = {
 
 const EXCHANGES = [["Alle", "Alle"], ["NASDAQ", "NASDAQ"], ["NYSE", "NYSE"], ["OTC", "OTC"]];
 let exchange = "Alle";
-function renderExchanges() {
-  $("exchanges").innerHTML = EXCHANGES.map(([k, l]) =>
-    `<button type="button" data-k="${k}" class="${k === exchange ? "active" : ""}">${l}</button>`).join("");
+// Gleitende Tabs (Uiverse.io by Pradeepsaranbishnoi): die Pille gleitet zum aktiven Knopf
+function buildSeg(el, items, active) {
+  el.innerHTML = items.map(([k, l]) => `<button type="button" data-k="${k}" class="${k === active ? "active" : ""}">${l}</button>`).join("") +
+    `<span class="glider" aria-hidden="true"></span>`;
+  el.classList.add("no-anim");
+  syncGlider(el);
+  requestAnimationFrame(() => requestAnimationFrame(() => el.classList.remove("no-anim")));
 }
+function setSeg(el, key) {
+  el.querySelectorAll("button").forEach(b => b.classList.toggle("active", b.dataset.k === key));
+  syncGlider(el);
+}
+function syncGlider(el) {
+  const b = el.querySelector("button.active"), g = el.querySelector(".glider");
+  if (!b || !g) return;
+  el.style.setProperty("--gx", b.offsetLeft + "px");
+  el.style.setProperty("--gw", b.offsetWidth + "px");
+}
+window.addEventListener("resize", () => document.querySelectorAll(".seg").forEach(syncGlider));
+if (document.fonts) document.fonts.ready.then(() => document.querySelectorAll(".seg").forEach(syncGlider));
+
+function renderExchanges() { buildSeg($("exchanges"), EXCHANGES, exchange); }
 $("exchanges").addEventListener("click", e => {
   const b = e.target.closest("button"); if (!b) return;
-  exchange = b.dataset.k; renderExchanges(); render();
+  exchange = b.dataset.k; setSeg($("exchanges"), exchange); render();
 });
 
 let renderQueued = false;
@@ -560,7 +578,18 @@ function scheduleRender() {
   requestAnimationFrame(() => { renderQueued = false; render(); });
 }
 
-function cardHtml(s) {
+const hue = t => [...t].reduce((a, c) => (a * 31 + c.charCodeAt(0)) % 360, 7);
+const badLogos = new Set();
+window.SH_badLogo = t => { badLogos.add(t); };
+function avatarHtml(s) {
+  const p = profiles[s.t];
+  const initials = esc(s.t.replace(/[^A-Z]/g, "").slice(0, 3));
+  const img = p && p.logo && !badLogos.has(s.t)
+    ? `<img class="av-img" src="${esc(safeUrl(p.logo))}" alt="" loading="lazy" onerror="SH_badLogo(this.closest('.card')?.dataset.t);this.remove()">` : "";
+  return `<span class="avatar" style="--h:${hue(s.t)}">${initials}${img}</span>`;
+}
+
+function cardHtml(s, i = 0) {
   const q = quotes[s.t], m = metrics[s.t];
   const p = q ? q.c : null, c = q ? q.dp : null;
   const cls = c == null ? "muted" : c >= 0 ? "pos" : "neg";
@@ -573,14 +602,17 @@ function cardHtml(s) {
     isOutlier(s) ? '<span class="flag ol">Ausreisser</span>' : "",
   ].join("");
   return `
-  <article class="card" tabindex="0" role="button" data-t="${esc(s.t)}" aria-label="${esc(s.n)} – Details öffnen">
+  <article class="card" tabindex="0" role="button" data-t="${esc(s.t)}" style="--i:${Math.min(i, 18)}" aria-label="${esc(s.n)} – Details öffnen">
     <div class="card-head">
-      <div>
-        <div class="sym">${esc(s.t)}</div>
-        <div class="cname" title="${esc(s.n)}">${esc(s.n)}</div>
+      <div class="sym-wrap">
+        ${avatarHtml(s)}
+        <div style="min-width:0">
+          <div class="sym">${esc(s.t)}</div>
+          <div class="cname" title="${esc(s.n)}">${esc(s.n)}</div>
+        </div>
       </div>
       <div class="px">
-        <div class="px-val">${p == null ? `<span class="muted">${FINNHUB_KEY ? "…" : "–"}</span>` : usd(p)}</div>
+        <div class="px-val">${p == null ? (FINNHUB_KEY ? `<span class="skel"></span>` : `<span class="muted">–</span>`) : usd(p)}</div>
         <div class="px-chg ${cls}">${c == null ? "&nbsp;" : pct(c)}</div>
       </div>
     </div>
@@ -597,6 +629,8 @@ function cardHtml(s) {
   </article>`;
 }
 
+let lastSig = "", animTimer = null;
+const prevPx = {};
 function render() {
   const mode = SORTS[$("sort").value];
   const q = $("search").value.trim().toLowerCase();
@@ -606,7 +640,35 @@ function render() {
     .filter(s => !q || s.n.toLowerCase().includes(q) || s.t.toLowerCase().includes(q))
     .sort(mode.cmp);
   $("count").textContent = `${list.length} ${list.length === 1 ? "Aktie" : "Aktien"}`;
-  $("grid").innerHTML = list.length ? list.map(cardHtml).join("") : `<p class="empty">Keine Aktien gefunden.</p>`;
+  const grid = $("grid");
+  if (!list.length) { grid.innerHTML = `<p class="empty">Keine Aktien gefunden.</p>`; lastSig = ""; renderToday(); return; }
+  const sig = list.map(s => s.t).join(",");
+  if (sig === lastSig && grid.children.length === list.length) {
+    // gleiche Reihenfolge: Karten an Ort und Stelle aktualisieren (keine neue Einblend-Animation)
+    const tpl = document.createElement("template");
+    tpl.innerHTML = list.map((s, i) => cardHtml(s, i)).join("");
+    [...grid.children].forEach((el, i) => {
+      const n = tpl.content.children[i];
+      if (n && el.innerHTML !== n.innerHTML) el.innerHTML = n.innerHTML;
+    });
+  } else {
+    lastSig = sig;
+    grid.classList.add("animate");
+    grid.innerHTML = list.map((s, i) => cardHtml(s, i)).join("");
+    clearTimeout(animTimer);
+    animTimer = setTimeout(() => grid.classList.remove("animate"), 1600);
+  }
+  // Kurs hat sich geändert → kurz aufblitzen
+  for (const el of grid.children) {
+    const t = el.dataset.t, q = quotes[t];
+    if (!t || !q) continue;
+    if (prevPx[t] != null && q.c !== prevPx[t]) {
+      el.classList.remove("flash-up", "flash-down");
+      void el.offsetWidth;
+      el.classList.add(q.c > prevPx[t] ? "flash-up" : "flash-down");
+    }
+    prevPx[t] = q.c;
+  }
   renderToday();
 }
 
@@ -618,6 +680,12 @@ function updateMeta() {
 
 $("sort").addEventListener("change", render);
 $("search").addEventListener("input", render);
+$("grid").addEventListener("pointermove", e => {
+  const c = e.target.closest(".card"); if (!c) return;
+  const r = c.getBoundingClientRect();
+  c.style.setProperty("--mx", (e.clientX - r.left) + "px");
+  c.style.setProperty("--my", (e.clientY - r.top) + "px");
+});
 $("grid").addEventListener("click", e => {
   const c = e.target.closest(".card"); if (c) openDetail(c.dataset.t);
 });
@@ -657,11 +725,29 @@ function renderMarkets() {
 /* =========================================================
    Theme
    ========================================================= */
-$("themeBtn").addEventListener("click", () => {
-  const next = document.documentElement.dataset.theme === "dark" ? "light" : "dark";
-  document.documentElement.dataset.theme = next;
-  try { localStorage.setItem("sh_theme", next); } catch (e) {}
-  if (chart) applyChartTheme();
+// Schalter: Uiverse.io by Galahhad. Der Wechsel breitet sich als Kreis vom Schalter aus (View Transitions API).
+const themeToggle = $("themeToggle");
+themeToggle.checked = document.documentElement.dataset.theme === "dark";
+themeToggle.addEventListener("change", () => {
+  const next = themeToggle.checked ? "dark" : "light";
+  const apply = () => {
+    document.documentElement.dataset.theme = next;
+    try { localStorage.setItem("sh_theme", next); } catch (e) {}
+    if (chart) applyChartTheme();
+  };
+  const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  if (!document.startViewTransition || reduce) { apply(); return; }
+  const r = themeToggle.closest(".theme-switch").getBoundingClientRect();
+  const x = r.left + r.width / 2, y = r.top + r.height / 2;
+  const radius = Math.hypot(Math.max(x, innerWidth - x), Math.max(y, innerHeight - y));
+  // kurz warten, damit die Sonne/Mond-Animation des Schalters startet
+  setTimeout(() => {
+    document.startViewTransition(apply).ready.then(() => {
+      document.documentElement.animate(
+        { clipPath: [`circle(0px at ${x}px ${y}px)`, `circle(${radius}px at ${x}px ${y}px)`] },
+        { duration: 700, easing: "cubic-bezier(.4, 0, .2, 1)", pseudoElement: "::view-transition-new(root)" });
+    }).catch(() => {});
+  }, 120);
 });
 
 /* =========================================================
@@ -683,20 +769,21 @@ const RANGES = [
 ];
 const CTYPES = [["candle", "Kerzen"], ["bar", "OHLC"], ["line", "Linie"], ["area", "Fläche"]];
 
-function segHtml(items, active) {
-  return items.map(([k, l]) => `<button type="button" data-k="${k}" class="${k === active ? "active" : ""}">${l}</button>`).join("");
-}
 function renderChartTools() {
-  $("ranges").innerHTML = segHtml(RANGES.map(r => [r.k, r.l]), range);
-  $("ctypes").innerHTML = segHtml(CTYPES, ctype);
+  if (!$("ranges").querySelector(".glider")) {
+    buildSeg($("ranges"), RANGES.map(r => [r.k, r.l]), range);
+    buildSeg($("ctypes"), CTYPES, ctype);
+  } else {
+    setSeg($("ranges"), range); setSeg($("ctypes"), ctype);
+  }
 }
 $("ranges").addEventListener("click", e => {
   const b = e.target.closest("button"); if (!b) return;
-  range = b.dataset.k; renderChartTools(); loadChart();
+  range = b.dataset.k; setSeg($("ranges"), range); loadChart();
 });
 $("ctypes").addEventListener("click", e => {
   const b = e.target.closest("button"); if (!b) return;
-  ctype = b.dataset.k; renderChartTools(); drawChart();
+  ctype = b.dataset.k; setSeg($("ctypes"), ctype); drawChart();
 });
 $("volToggle").addEventListener("change", drawChart);
 $("smaToggle").addEventListener("change", drawChart);
@@ -728,8 +815,14 @@ function applyChartTheme() {
 }
 
 function chartMsg(text) {
-  $("chartMsg").textContent = text || "";
-  $("chartMsg").style.display = text ? "grid" : "none";
+  const el = $("chartMsg");
+  if (text === "Lädt …") {
+    // Balken-Loader: Uiverse.io by NlghtM4re
+    el.innerHTML = `<div class="loader"><div class="loader-inner">${'<div class="loader-block"></div>'.repeat(16)}</div><div class="loader-text">Kursverlauf wird geladen …</div></div>`;
+  } else {
+    el.textContent = text || "";
+  }
+  el.style.display = text ? "grid" : "none";
 }
 
 async function fetchCandles(t, r) {
@@ -986,6 +1079,7 @@ async function openDetail(t) {
   $("dLogo").style.display = "none"; $("dLogo").removeAttribute("src");
   fillHeader(s); fillFacts(s); fillScore(s); fillRecs(s); fillWhy(s);
   chartOutliers = []; candles = []; renderOutlierList(); $("dOutlierWhy").hidden = true;
+  $("overlay").classList.remove("closing");
   $("overlay").classList.add("show");
   document.body.style.overflow = "hidden";
   if (location.hash !== "#" + t) history.replaceState(null, "", "#" + encodeURIComponent(t));
@@ -1010,7 +1104,9 @@ function closeDetail() {
   if (!current) return;
   const t = current.t;
   current = null;
-  $("overlay").classList.remove("show");
+  const ov = $("overlay");
+  ov.classList.add("closing");
+  setTimeout(() => { if (!current) ov.classList.remove("show", "closing"); }, 240);
   document.body.style.overflow = "";
   history.replaceState(null, "", location.pathname + location.search);
   const card = document.querySelector(`.card[data-t="${CSS.escape(t)}"]`);
