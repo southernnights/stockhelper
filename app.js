@@ -269,8 +269,89 @@ function getNews(t, from, to, priority = false) {
   return newsCache[key];
 }
 
-// Sucht die Schlagzeilen, die eine Bewegung am ehesten erklären
-function explain(s, news, up, day) {
+// ---------- Zusammenfassung «Warum?» ----------
+// Fakten, die in (englischen) Schlagzeilen und Artikel-Zusammenfassungen erkannt werden.
+// who: "co" = das Unternehmen hat …, "an" = Analysten haben …
+const FACTS = [
+  [/\b(beat|beats|tops?|topped|exceed\w*|surpass\w*)\b[^.]{0,40}\b(estimates?|expectations?|forecasts?|consensus)\b|better[- ]than[- ]expected/, "co", "die Erwartungen der Analysten übertroffen"],
+  [/\b(miss(es|ed)?|fell short of|falls short of)\b[^.]{0,40}\b(estimates?|expectations?|forecasts?|consensus)\b|worse[- ]than[- ]expected/, "co", "die Erwartungen der Analysten verfehlt"],
+  [/\brecord (revenue|sales|profit|quarter|earnings)\b/, "co", "Rekordzahlen gemeldet"],
+  [/\b(rais\w*|boost\w*|lift\w*|hik\w*|increas\w*)\b[^.]{0,30}\b(guidance|outlook|forecast)\b/, "co", "die Prognose angehoben"],
+  [/\b(cut\w*|lower\w*|slash\w*|reduc\w*|trim\w*)\b[^.]{0,30}\b(guidance|outlook|forecast)\b|\b(weak|disappointing|soft)\b (guidance|outlook|forecast)/, "co", "einen schwächeren Ausblick gegeben"],
+  [/\bfda\b[^.]{0,30}\bapprov\w*|\bapprov\w*\b[^.]{0,30}\bfda\b/, "co", "eine Zulassung der US-Gesundheitsbehörde FDA erhalten"],
+  [/\b(trial|study)\b[^.]{0,40}\b(fail\w*|halt\w*|disappoint\w*)\b/, "co", "einen Rückschlag bei einer Studie erlitten"],
+  [/\b(trial|study)\b[^.]{0,40}\b(succe\w*|positive|met (its )?(primary )?endpoint)\b/, "co", "positive Studienergebnisse veröffentlicht"],
+  [/\b(buyback|repurchase)\b/, "co", "einen Aktienrückkauf angekündigt"],
+  [/\b(stock|share|secondary|public) offering\b|\bdilut\w*/, "co", "neue Aktien ausgegeben, was bestehende Anteile verwässert"],
+  [/\bstock split\b/, "co", "einen Aktiensplit angekündigt"],
+  [/\bdividend\b[^.]{0,20}\b(rais\w*|increas\w*|hik\w*)\b|\b(rais\w*|increas\w*|hik\w*)\b[^.]{0,20}\bdividend\b/, "co", "die Dividende erhöht"],
+  [/\b(ceo|chief executive)\b[^.]{0,30}\b(resign\w*|steps? down|stepping down|depart\w*|ousted|fired)\b/, "co", "den Abgang des Chefs bekanntgegeben"],
+  [/\b(lawsuit|sued|class action)\b/, "co", "mit einer Klage zu kämpfen"],
+  [/\b(probe|investigation)\b/, "co", "mit Ermittlungen von Behörden zu tun"],
+  [/\bupgrade[sd]?\b[^.]{0,40}\bto (buy|strong buy|outperform|overweight)\b/, "an", "die Aktie auf «Kaufen» hochgestuft"],
+  [/\bupgrade[sd]?\b/, "an", "die Aktie hochgestuft"],
+  [/\bdowngrade[sd]?\b[^.]{0,40}\bto (sell|underperform|underweight)\b/, "an", "die Aktie auf «Verkaufen» abgestuft"],
+  [/\bdowngrade[sd]?\b/, "an", "die Aktie abgestuft"],
+];
+const CAT_TEXT = {
+  "Quartalszahlen / Prognose": "Auslöser sind vermutlich die neuen Geschäftszahlen bzw. der Ausblick des Unternehmens",
+  "Analysten stufen hoch": "Auslöser ist vermutlich eine positivere Einschätzung von Analysten",
+  "Analysten stufen ab": "Auslöser ist vermutlich eine negativere Einschätzung von Analysten",
+  "Zulassung / Studie": "Auslöser sind vermutlich Neuigkeiten zu einer Zulassung oder klinischen Studie",
+  "Übernahme / Deal": "Auslöser sind vermutlich Nachrichten über eine Übernahme oder einen grösseren Deal",
+  "Klage / Ermittlung": "Auslöser sind vermutlich rechtliche Probleme wie eine Klage oder Ermittlungen",
+  "Auftrag / Partnerschaft": "Auslöser ist vermutlich ein neuer Auftrag oder eine Partnerschaft",
+  "Management-Wechsel": "Auslöser ist vermutlich ein Wechsel in der Unternehmensführung",
+  "Kapitalmassnahme": "Auslöser ist vermutlich eine Kapitalmassnahme (z. B. Aktienrückkauf, Dividende oder neue Aktien)",
+  "Marktumfeld / Konjunktur": "Die Bewegung hängt vermutlich mit dem allgemeinen Marktumfeld zusammen (z. B. Zinsen, Zölle oder Konjunkturdaten)",
+  "Unternehmensnachrichten": "Es gibt aktuelle Unternehmensnachrichten, die den Kurs bewegen",
+};
+const listDe = a => a.length <= 1 ? (a[0] || "") : a.slice(0, -1).join(", ") + " und " + a[a.length - 1];
+const money = (n, unit) => n + " " + (/^b/i.test(unit) ? "Mrd." : "Mio.") + " $";
+
+function buildReason(s, top, label, up) {
+  if (!top.length) return "In den Nachrichten der letzten Tage findet sich kein klarer Auslöser.";
+  const raw = top.map(x => x.n.headline + ". " + (x.n.summary || "")).join(" ");
+  const low = raw.toLowerCase();
+  const co = [], an = [];
+  for (const [re, who, txt] of FACTS) {
+    if (!re.test(low)) continue;
+    const arr = who === "co" ? co : an;
+    if (who === "an" && an.length) continue; // nur eine Analysten-Aussage
+    if (!arr.includes(txt)) arr.push(txt);
+  }
+  let m;
+  if ((m = low.match(/\b(revenue|sales)\b[^.]{0,25}?\b(rose|grew|jumped|increased|climbed|surged|up)\b[^.]{0,12}?(\d+(?:\.\d+)?)\s?%/))) co.push(`den Umsatz um ${m[3]} % gesteigert`);
+  else if ((m = low.match(/\b(revenue|sales)\b[^.]{0,25}?\b(fell|declined|dropped|slipped|down)\b[^.]{0,12}?(\d+(?:\.\d+)?)\s?%/))) co.push(`einen Umsatzrückgang von ${m[3]} % gemeldet`);
+  if ((m = raw.match(/\$\s?(\d+(?:\.\d+)?)\s?(billion|million|bn|b|m)\b[^.]{0,25}\b(contract|order|award|deal)\b/i))) co.push(`einen Auftrag bzw. Deal über ${money(m[1], m[2])} bekanntgegeben`);
+  const acq = raw.match(/\b(?:to acquire|acquires|agreed to buy|agrees to buy|to buy)\s+([A-Z][\w&.'-]*(?:\s+[A-Z][\w&.'-]*){0,3})(?:[^.]{0,30}?\$\s?(\d+(?:\.\d+)?)\s?(billion|million|bn|b|m)\b)?/);
+  const firm = raw.match(/\b([A-Z][A-Za-z&.]+(?:\s[A-Z][A-Za-z&.]+){0,2})\s(?:upgrades|downgrades|upgraded|downgraded)\b/);
+  const target = low.match(/price target[^.]{0,30}?\$\s?(\d+(?:[.,]\d+)?)/);
+
+  const parts = [];
+  let lead = CAT_TEXT[label] || CAT_TEXT["Unternehmensnachrichten"];
+  const name = s.n.replace(/\s+(A|Platforms|Technologies|Holding|Inc\.?)$/i, "");
+  const sent = [];
+  if (co.length) sent.push(`${name} hat ${listDe(co)}.`);
+  if (an.length) {
+    const who = firm && !firm[1].toLowerCase().startsWith(name.split(" ")[0].toLowerCase()) ? `${firm[1]} hat` : "Analysten haben";
+    sent.push(`${who} ${an[0]}${target ? ` (Kursziel: ${target[1]} $)` : ""}.`);
+  } else if (target) {
+    sent.push(`Analysten nennen ein Kursziel von ${target[1]} $.`);
+  }
+  if (acq && !/^(the|a|an|its|their)\b/i.test(acq[1])) sent.push(`Es geht um eine Übernahme von ${acq[1]}${acq[2] ? ` für ${money(acq[2], acq[3])}` : ""}.`);
+  parts.push(lead + (sent.length ? ": " + sent.join(" ") : "."));
+  return parts.join(" ").replace(/:\s+(\S)/, (x, c) => ": " + c.toUpperCase());
+}
+
+function marketMedian() {
+  const v = STOCKS.map(s => quotes[s.t]?.dp).filter(x => x != null).sort((a, b) => a - b);
+  return v.length > 10 ? v[Math.floor(v.length / 2)] : null;
+}
+
+// Sucht die Schlagzeilen, die eine Bewegung am ehesten erklären, und baut eine Zusammenfassung
+// ctx: { day, move, today, date, interval }
+function explain(s, news, up, ctx = {}) {
   if (!news) return null;
   const first = s.n.split(/[\s(&]/)[0].toLowerCase();
   const tick = new RegExp("\\b" + s.t.replace(".", "\\.") + "\\b", "i");
@@ -284,19 +365,85 @@ function explain(s, news, up, day) {
     else if ((up ? MOVE_DOWN : MOVE_UP).test(head)) sc -= 3; // Schlagzeile passt nicht zur Richtung
     if (/\bwhy\b/.test(head)) sc += 2;
     if (head.includes(first) || tick.test(n.headline)) sc += 2;
-    if (day && etDate(n.datetime * 1000) === day) sc += 1;
+    if (ctx.day && etDate(n.datetime * 1000) === ctx.day) sc += 1;
     return { n, sc, cat: cat ? cat[0] : null };
   }).filter(x => x.sc >= 4).sort((a, b) => b.sc - a.sc || b.n.datetime - a.n.datetime).slice(0, 3);
   const label = (top.find(x => x.cat) || {}).cat || (top.length ? "Unternehmensnachrichten" : null);
-  return { label, items: top.map(x => x.n) };
+
+  // Einleitung
+  const amt = ctx.move != null ? nf(Math.abs(ctx.move), 1) + " %" : "";
+  let intro;
+  if (ctx.today) intro = `${s.n} ${up ? "steigt" : "fällt"} heute um ${amt} – deutlich stärker als für diese Aktie üblich.`;
+  else if (ctx.interval === "1week") intro = `In der Woche ab dem ${fmtDate(ctx.date)} ${up ? "stieg" : "fiel"} ${s.n} um ${amt}.`;
+  else if (ctx.interval === "1month") intro = `Im Monat ab dem ${fmtDate(ctx.date)} ${up ? "stieg" : "fiel"} ${s.n} um ${amt}.`;
+  else intro = `Am ${fmtDate(ctx.date)} ${up ? "stieg" : "fiel"} ${s.n} um ${amt}.`;
+
+  // Gesamtmarkt (nur heute bekannt)
+  let mkt = "";
+  const med = ctx.today ? marketMedian() : null;
+  if (med != null) {
+    const m = pct(med);
+    if (up && med >= 1) mkt = `Auch der Gesamtmarkt ist heute fest (Median ${m}), was den Anstieg zusätzlich stützt.`;
+    else if (!up && med <= -1) mkt = `Auch der Gesamtmarkt ist heute schwach (Median ${m}), was den Rückgang verstärkt.`;
+    else if (Math.abs(med) < 0.7) mkt = `Der Gesamtmarkt bewegt sich kaum (Median ${m}) – die Bewegung ist also vor allem firmenspezifisch.`;
+    if (!top.length && ((up && med >= 1) || (!up && med <= -1))) mkt += " Wahrscheinlich folgt die Aktie einfach dem Markt.";
+  }
+
+  const reason = top.length || ctx.today ? buildReason(s, top, label, up)
+    : "In den Nachrichten rund um diesen Termin findet sich kein klarer Auslöser.";
+  const best = top[0] && top[0].n;
+  return {
+    label, items: top.map(x => x.n), reason,
+    summary: [intro, reason, mkt].filter(Boolean).join(" "),
+    quoteSrc: best ? { text: shortText(best), source: best.source } : null,
+  };
+}
+
+// Kurzfassung des wichtigsten Artikels (max. ~2 Sätze, Limit des Übersetzers: 500 Zeichen)
+function shortText(n) {
+  let t = String(n.summary || "").replace(/\s+/g, " ").trim();
+  if (t.length < 40) return n.headline;
+  const sents = t.split(/(?<=[.!?])\s+/);
+  let out = "";
+  for (const x of sents) { if ((out + " " + x).length > 380) break; out = (out + " " + x).trim(); }
+  return (out || t.slice(0, 380) + " …");
+}
+
+// Automatische Übersetzung EN → DE (kostenlos über MyMemory, ohne Schlüssel)
+const trCache = recall("sh_tr_v1", 7 * DAY) || {};
+async function translate(text) {
+  if (trCache[text]) return trCache[text];
+  try {
+    const ctl = new AbortController();
+    const timer = setTimeout(() => ctl.abort(), 6000);
+    const r = await fetch(`https://api.mymemory.translated.net/get?langpair=${encodeURIComponent("en|de")}&q=${encodeURIComponent(text)}`, { signal: ctl.signal });
+    clearTimeout(timer);
+    const j = await r.json();
+    const out = j && Number(j.responseStatus) === 200 && j.responseData && j.responseData.translatedText;
+    if (!out || /MYMEMORY WARNING|QUERY LENGTH LIMIT|INVALID/i.test(out)) return null;
+    const ta = document.createElement("textarea");
+    ta.innerHTML = out; // HTML-Entities wie &#39; auflösen (wird danach wieder maskiert)
+    trCache[text] = ta.value;
+    store("sh_tr_v1", trCache);
+    return ta.value;
+  } catch (e) { return null; }
+}
+async function withTranslation(res) {
+  if (!res || !res.quoteSrc) return res;
+  const de = await translate(res.quoteSrc.text);
+  res.quote = { text: de || res.quoteSrc.text, de: !!de, source: res.quoteSrc.source };
+  return res;
 }
 
 function whyHtml(res) {
   if (res === undefined) return `<p class="muted why-p">Grund wird gesucht …</p>`;
   if (res === null) return `<p class="muted why-p">Nachrichten konnten nicht geladen werden.</p>`;
   if (res.tooOld) return `<p class="muted why-p">Nachrichten älter als ein Jahr sind im Gratis-Plan nicht verfügbar.</p>`;
-  if (!res.items.length) return `<p class="muted why-p">Kein eindeutiger Grund in den Nachrichten gefunden – vermutlich eine allgemeine Marktbewegung.</p>`;
-  return `<div class="why-label">Wahrscheinlicher Grund: ${esc(res.label)}</div>
+  const quote = res.quote ? `<blockquote class="why-quote">${esc(res.quote.text)}
+      <span class="src">– ${esc(res.quote.source)}${res.quote.de ? ", automatisch übersetzt" : " (Englisch)"}</span></blockquote>` : "";
+  if (!res.items.length) return `<p class="why-sum">${esc(res.summary)}</p>`;
+  return `<p class="why-sum">${esc(res.summary)}</p>${quote}
+    <div class="why-label">Quellen · Kategorie: ${esc(res.label)}</div>
     <ul class="why-list">${res.items.map(n => `<li><a href="${esc(safeUrl(n.url))}" target="_blank" rel="noopener">${esc(n.headline)}</a>
       <span class="src">${esc(n.source)} · ${new Date(n.datetime * 1000).toLocaleDateString("de-CH")}</span></li>`).join("")}</ul>`;
 }
@@ -312,9 +459,11 @@ function loadTodayWhy(s, priority = false) {
   todayWhy[key] = undefined;
   const day = key.split("|")[1];
   const up = quotes[s.t].dp > 0;
-  getNews(s.t, shiftDate(day, -2), day, priority).then(news => {
-    todayWhy[key] = explain(s, news, up, day);
-    if (news === null) delete todayWhy[key]; // später nochmals versuchen
+  getNews(s.t, shiftDate(day, -2), day, priority)
+    .then(news => withTranslation(explain(s, news, up, { day, move: quotes[s.t].dp, today: true })))
+    .then(res => {
+    todayWhy[key] = res;
+    if (res === null) delete todayWhy[key]; // später nochmals versuchen
     renderToday();
     if (current === s) fillWhy(s);
   });
@@ -331,9 +480,11 @@ function renderToday() {
   const mkt = `Median aller ${moves.length} Aktien: <span class="${med >= 0 ? "pos" : "neg"}">${pct(med)}</span>`;
   const short = res => {
     if (res === undefined) return `<span class="muted">Grund wird gesucht …</span>`;
-    if (!res || !res.items.length) return `<span class="muted">Kein klarer Grund in den Nachrichten</span>`;
+    if (!res) return `<span class="muted">Nachrichten konnten nicht geladen werden</span>`;
+    if (!res.items.length) return `<span class="muted">${esc(res.reason)}</span>`;
     const n = res.items[0];
-    return `<b>${esc(res.label)}</b> · <a href="${esc(safeUrl(n.url))}" target="_blank" rel="noopener">${esc(n.headline)}</a>`;
+    return `<div class="tr-reason"><b>${esc(res.label)}</b> – ${esc(res.reason.includes(": ") ? res.reason.slice(res.reason.indexOf(": ") + 2) : res.reason)}</div>
+      <div class="tr-src"><a href="${esc(safeUrl(n.url))}" target="_blank" rel="noopener">${esc(n.headline)}</a> · ${esc(n.source)}</div>`;
   };
   box.innerHTML = `
     <div class="today-head">
@@ -345,7 +496,7 @@ function renderToday() {
       return `<div class="today-row" data-t="${esc(s.t)}" tabindex="0" role="button">
         <span class="tr-name"><span class="sym">${esc(s.t)}</span><span class="cname">${esc(s.n)}</span></span>
         <span class="tr-chg ${c >= 0 ? "pos" : "neg"}">${pct(c)}</span>
-        <span class="tr-why">${short(todayWhy[outlierKey(s)])}</span>
+        <div class="tr-why">${short(todayWhy[outlierKey(s)])}</div>
       </div>`;
     }).join("")}
     ${list.length > 8 ? `<div class="today-more muted">… und ${list.length - 8} weitere (Sortierung «Tagesgewinner» / «Tagesverlierer»)</div>` : ""}`;
@@ -644,7 +795,9 @@ async function showChartWhy(o) {
   el.innerHTML = title + whyHtml(undefined);
   const news = await getNews(s.t, from, to, true);
   if (current !== s) return;
-  el.innerHTML = title + whyHtml(explain(s, news, o.ret > 0, o.interval === "1day" ? o.date : null));
+  const res = await withTranslation(explain(s, news, o.ret > 0, { day: o.interval === "1day" ? o.date : null, move: o.ret, date: o.date, interval: o.interval }));
+  if (current !== s) return;
+  el.innerHTML = title + whyHtml(res);
 }
 
 function fillWhy(s) {

@@ -237,13 +237,15 @@ footer a { color: inherit; }
 .today-head { display: flex; justify-content: space-between; align-items: baseline; gap: 4px 12px; flex-wrap: wrap; padding: 11px 14px; border-bottom: 1px solid var(--border); }
 .today-head h2 { margin: 0; font-size: 14px; font-weight: 600; }
 .today-head .sub { font-size: 12px; color: var(--muted); }
-.today-row { display: grid; grid-template-columns: 230px 80px minmax(0, 1fr); gap: 14px; align-items: center; padding: 9px 14px; border-bottom: 1px solid var(--border); cursor: pointer; font-size: 13px; }
+.today-row { display: grid; grid-template-columns: 230px 80px minmax(0, 1fr); gap: 14px; align-items: start; padding: 9px 14px; border-bottom: 1px solid var(--border); cursor: pointer; font-size: 13px; }
 .today-row:last-child { border-bottom: 0; }
 .today-row:hover { background: var(--surface-2); }
 .tr-name { display: flex; gap: 8px; align-items: baseline; min-width: 0; }
 .tr-name .cname { max-width: none; }
 .tr-chg { font-weight: 600; text-align: right; }
-.tr-why { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--muted); }
+.tr-why { min-width: 0; color: var(--muted); }
+.tr-reason { color: var(--text); }
+.tr-src { font-size: 12px; margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .tr-why b { color: var(--text); font-weight: 600; }
 .tr-why a { color: inherit; text-decoration: none; }
 .tr-why a:hover { color: var(--accent); text-decoration: underline; }
@@ -272,3 +274,6 @@ footer a { color: inherit; }
   .today-row { grid-template-columns: minmax(0, 1fr) auto; gap: 4px 10px; }
   .tr-why { grid-column: 1 / -1; white-space: normal; }
 }
+.why-sum { margin: 8px 0 0; font-size: 14px; line-height: 1.55; }
+.why-quote { margin: 10px 0 0; padding: 8px 12px; border-left: 2px solid var(--border-strong); color: var(--text); font-size: 13px; font-style: italic; background: var(--surface); border-radius: 0 4px 4px 0; }
+.why-quote .src { display: block; font-style: normal; color: var(--muted); font-size: 11.5px; margin-top: 4px; }
