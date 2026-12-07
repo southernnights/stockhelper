@@ -23,6 +23,7 @@ window.STOCKS = [
   { n:"ASML", t:"ASML", ex:"NASDAQ", from:"Niederlande", risk:2, s:"Halbleiter", tags:["up"], txt:"Einziger Hersteller von EUV-Lithografiemaschinen für modernste Chips." },
   { n:"Broadcom", t:"AVGO", ex:"NASDAQ", from:"USA", risk:3, s:"Halbleiter", tags:["up"], txt:"Netzwerk- und KI-Chips für Rechenzentren, dazu Software (VMware)." },
   { n:"Costco", t:"COST", ex:"NASDAQ", from:"USA", risk:1, s:"Handel", tags:[], txt:"Mitglieder-Grosshandel mit sehr treuen Kunden und stetigem Wachstum." },
+  { n:"Anthropic", t:"ANT", ex:"NASDAQ", from:"USA", risk:5, s:"KI", tags:["up","hr"], txt:"Entwickler der KI Claude – frisch an der Börse, noch wenig Kursgeschichte." },
   // NYSE
   { n:"Berkshire Hathaway A", t:"BRK.A", ex:"NYSE", from:"USA", risk:1, s:"Holding", tags:[], txt:"Beteiligungsgesellschaft von Warren Buffett – die teuerste Aktie der Welt." },
   { n:"JPMorgan Chase", t:"JPM", ex:"NYSE", from:"USA", risk:2, s:"Bank", tags:[], txt:"Grösste Bank der USA." },
