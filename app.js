@@ -94,10 +94,14 @@ function onApiError(e) {
 }
 
 async function loadQuotes() {
+  let ok = 0, lastErr = "";
   await Promise.all(STOCKS.map(s =>
     finnhub(`/quote?symbol=${encodeURIComponent(s.t)}`)
-      .then(q => { if (q && q.c) { quotes[s.t] = q; scheduleRender(); } })
-      .catch(onApiError)));
+      .then(q => { if (q && q.c) { ok++; quotes[s.t] = q; scheduleRender(); } else if (q && q.error) lastErr = q.error; })
+      .catch(e => { lastErr = (e && e.message) || String(e); onApiError(e); })));
+  if (!ok && !authFailed) {
+    showAlert(`<strong>Kurse konnten nicht geladen werden.</strong> Möglicherweise blockiert ein Werbeblocker oder der Tracking-Schutz des Browsers <code>finnhub.io</code>. Fehler: <code>${esc(lastErr || "keine Daten")}</code>`);
+  }
   lastUpdate = new Date();
   updateTodayOutliers();
   updateMeta();
