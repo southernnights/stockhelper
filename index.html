@@ -8,12 +8,26 @@
 <script>
   // Theme vor dem ersten Zeichnen setzen (Standard: hell)
   try { const t = localStorage.getItem("sh_theme"); if (t === "dark" || t === "light") document.documentElement.dataset.theme = t; } catch (e) {}
+  // Fehler sichtbar machen, falls die Seite nicht startet
+  window.SH_ERR = [];
+  window.addEventListener("error", e => {
+    const src = e.target && e.target.src;
+    window.SH_ERR.push(src ? "Nicht geladen: " + src : (e.message || "Fehler") + (e.filename ? " (" + e.filename.split("/").pop() + ":" + e.lineno + ")" : ""));
+  }, true);
+  window.addEventListener("load", () => setTimeout(() => {
+    if (window.SH_STARTED || !document.getElementById("grid")) return;
+    const box = document.createElement("div");
+    box.style.cssText = "margin:16px auto;max-width:900px;padding:14px 18px;border-radius:14px;background:#fee2e2;color:#7f1d1d;font:14px/1.5 system-ui,sans-serif";
+    box.innerHTML = "<b>Die Seite konnte nicht starten.</b> Fehlermeldung:<br><code></code>";
+    box.querySelector("code").textContent = (window.SH_ERR.join(" | ") || "kein Fehler gemeldet") + " | " + navigator.userAgent;
+    document.getElementById("grid").before(box);
+  }, 2500));
 </script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap">
-<link rel="stylesheet" href="style.css?v=6">
-<link rel="stylesheet" href="uiverse.css?v=6">
+<link rel="stylesheet" href="style.css?v=7">
+<link rel="stylesheet" href="uiverse.css?v=7">
 </head>
 <body>
 

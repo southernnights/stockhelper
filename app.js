@@ -1119,6 +1119,7 @@ document.addEventListener("keydown", e => { if (e.key === "Escape") closeDetail(
 /* =========================================================
    Start
    ========================================================= */
+window.SH_STARTED = true;
 renderExchanges();
 renderMarkets();
 setInterval(renderMarkets, 30000);
