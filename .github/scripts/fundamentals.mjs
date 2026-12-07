@@ -15,7 +15,7 @@ if (!KEY) throw new Error("Kein Finnhub-Schlüssel gefunden");
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 async function api(path, tries = 4) {
   for (let i = 0; i < tries; i++) {
-    await sleep(1100); // max. ~55 Anfragen pro Minute
+    await sleep(2200); // max. ~27 Anfragen pro Minute – lässt der Website genug Platz
     const r = await fetch(`https://finnhub.io/api/v1${path}&token=${encodeURIComponent(KEY)}`);
     if (r.status === 429) { await sleep(15000); continue; }
     if (!r.ok) throw new Error(`${r.status} bei ${path}`);

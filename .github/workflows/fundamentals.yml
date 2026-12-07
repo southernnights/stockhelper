@@ -6,7 +6,7 @@ on:
   workflow_dispatch:            # manuell über den Actions-Tab
   push:
     branches: [main]
-    paths: [data.js, config.js, .github/scripts/fundamentals.mjs]
+    paths: [data.js]
 
 permissions:
   contents: write
@@ -18,7 +18,7 @@ concurrency:
 jobs:
   update:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 25
     steps:
       # Repository nutzt SHA-256-Commits; actions/checkout unterstützt das nicht
       - name: Repository klonen
